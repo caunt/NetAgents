@@ -14,7 +14,8 @@ namespace NetAgents.Analyzers.Readability;
 /// <remarks>
 /// The culture changes how numbers and dates print, so around a string whose holes hold only strings, <c>bool</c>,
 /// <c>char</c>, enumeration, or <c>Guid</c> values the call adds nothing; the fix writes the string alone. The calls of
-/// one statement are checked together, once per compilation.
+/// one anchor, the node around them that the compiler binds again on its own with their meaning, are checked together,
+/// once per compilation.
 /// </remarks>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class InvariantInterpolationAnalyzer() : PolicyAnalyzer(Rule)
