@@ -64,8 +64,8 @@ Used only where the primary sources leave a requirement open. The "Striking a so
 - File: [code-review/SKILL.md](https://github.com/Pustelto/code-review-skills/blob/0ed7268f8134e81ab212c15790f437bf94a4d512/code-review/SKILL.md)
 - Commit: `0ed7268f8134e81ab212c15790f437bf94a4d512` of `Pustelto/code-review-skills`, 2026-08-28
 - Licence: MIT. Copyright (c) 2026 Tomas Pustelnik
-- Taken: R1.4, R2.5, R3.3, S3; with other sources E2; details of R3.4, R4.3, R5.3, R6.2, R7.1, R7.3, R7.4, E1, E4, S1.
-- Left out: the bundled static-analysis tool and every gate that depends on its output; the multi-agent orchestration, budgets and hazard classifier; output formats and flags; handling of existing review threads; severity pins tied to particular frameworks; and the self-reported benchmark, which was not relied on. The refactor-parity check in R4.3 is written by the source for user-interface layout and was generalized to where moved code takes effect.
+- Taken: R1.4, R2.5, R3.3, S3; with other sources E2; details of R3.4, R5.3, R6.2, R7.1, R7.3, R7.4, E1, E4, S1.
+- Left out: the bundled static-analysis tool and every gate that depends on its output; the multi-agent orchestration, budgets and hazard classifier; output formats and flags; handling of existing review threads; severity pins tied to particular frameworks; the self-reported benchmark, which was not relied on; and the refactor-parity check of where moved user-interface elements render (lines 302 to 306 and 319), since this repository has no user interface.
 
 ### EveryInc, `compound-engineering-plugin` reviewer personas
 
