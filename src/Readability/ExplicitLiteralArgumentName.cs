@@ -15,6 +15,28 @@ internal static class ExplicitLiteralArgumentName
 {
     public const string RuleIdentifier = "NETAGENTS0009";
 
+    // The nearest node around this one that the compiler can bind again on its own.
+    public static SyntaxNode? FindAnchor(SyntaxNode node)
+    {
+        SyntaxNode? initializer = null;
+
+        foreach (SyntaxNode ancestor in node.Ancestors())
+        {
+            // A local declaration also offers its enclosing statement, which speculates more reliably.
+            if (ancestor is EqualsValueClauseSyntax)
+            {
+                initializer ??= ancestor;
+
+                continue;
+            }
+
+            if (ancestor is StatementSyntax or ArrowExpressionClauseSyntax or ConstructorInitializerSyntax or PrimaryConstructorBaseTypeSyntax)
+                return ancestor;
+        }
+
+        return initializer;
+    }
+
     public static ImmutableDictionary<TextSpan, ArgumentNaming> GetChanges(SyntaxNode root, SemanticModel model, CancellationToken cancellationToken)
     {
         ImmutableDictionary<TextSpan, ArgumentNaming>.Builder changes = ImmutableDictionary.CreateBuilder<TextSpan, ArgumentNaming>();
@@ -38,6 +60,30 @@ internal static class ExplicitLiteralArgumentName
     public static bool IsViolation(ArgumentSyntax argument, SemanticModel model, CancellationToken cancellationToken)
     {
         return RequiresName(argument, model, cancellationToken) || AllowsRemovingName(argument, model, cancellationToken);
+    }
+
+    // The semantic model of an anchor as rewritten, bound where the anchor stands, or nothing where the compiler
+    // cannot bind such a node on its own.
+    public static SemanticModel? Speculate(SemanticModel model, SyntaxNode anchor, SyntaxNode rewritten)
+    {
+        SemanticModel? speculative = null;
+        int position = anchor.SpanStart;
+
+        bool acquired = rewritten switch
+        {
+            StatementSyntax statement => model.TryGetSpeculativeSemanticModel(position, statement, out speculative),
+            EqualsValueClauseSyntax clause => model.TryGetSpeculativeSemanticModel(position, clause, out speculative),
+            ArrowExpressionClauseSyntax clause => model.TryGetSpeculativeSemanticModel(position, clause, out speculative),
+            ConstructorInitializerSyntax initializer => model.TryGetSpeculativeSemanticModel(position,
+                initializer,
+                out speculative),
+            PrimaryConstructorBaseTypeSyntax baseType => model.TryGetSpeculativeSemanticModel(position,
+                baseType,
+                out speculative),
+            _ => false,
+        };
+
+        return acquired ? speculative : null;
     }
 
     private static bool AllowsRemovingName(ArgumentSyntax argument, SemanticModel model, CancellationToken cancellationToken)
@@ -206,27 +252,6 @@ internal static class ExplicitLiteralArgumentName
         return SyntaxFactory.Token(SyntaxTriviaList.Empty, kind, SyntaxTriviaList.Empty);
     }
 
-    private static SyntaxNode? FindAnchor(SyntaxNode node)
-    {
-        SyntaxNode? initializer = null;
-
-        foreach (SyntaxNode ancestor in node.Ancestors())
-        {
-            // A local declaration also offers its enclosing statement, which speculates more reliably.
-            if (ancestor is EqualsValueClauseSyntax)
-            {
-                initializer ??= ancestor;
-
-                continue;
-            }
-
-            if (ancestor is StatementSyntax or ArrowExpressionClauseSyntax or ConstructorInitializerSyntax or PrimaryConstructorBaseTypeSyntax)
-                return ancestor;
-        }
-
-        return initializer;
-    }
-
     private static int GetExpandedStart(BaseArgumentListSyntax list,
         SemanticModel model,
         ImmutableArray<IParameterSymbol> parameters,
@@ -355,24 +380,9 @@ internal static class ExplicitLiteralArgumentName
 
         SyntaxAnnotation marker = new();
         SyntaxNode candidate = anchor.ReplaceNode(list, replacement.WithAdditionalAnnotations(marker));
-        SemanticModel? speculative = null;
-        int position = anchor.SpanStart;
+        SemanticModel? speculative = Speculate(model, anchor, candidate);
 
-        bool acquired = candidate switch
-        {
-            StatementSyntax statement => model.TryGetSpeculativeSemanticModel(position, statement, out speculative),
-            EqualsValueClauseSyntax clause => model.TryGetSpeculativeSemanticModel(position, clause, out speculative),
-            ArrowExpressionClauseSyntax clause => model.TryGetSpeculativeSemanticModel(position, clause, out speculative),
-            ConstructorInitializerSyntax initializer => model.TryGetSpeculativeSemanticModel(position,
-                initializer,
-                out speculative),
-            PrimaryConstructorBaseTypeSyntax baseType => model.TryGetSpeculativeSemanticModel(position,
-                baseType,
-                out speculative),
-            _ => false,
-        };
-
-        if (!acquired || speculative is null)
+        if (speculative is null)
             return false;
 
         SyntaxNode? rebound = candidate.GetAnnotatedNodes(marker).FirstOrDefault()?.Parent;
