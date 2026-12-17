@@ -25,8 +25,17 @@ public sealed class InvariantInterpolationTests
         + "    private sealed class Box\n    {\n        public Box(Func<object> make)\n        {\n        }\n\n"
         + "        public Box(Func<IFormattable> make)\n        {\n        }\n    }\n}\n";
 
-    private const string Type = "using System;\nusing System.Globalization;\n\npublic static class ExampleType\n{\n"
-        + "    private static readonly string Name = \"example\";\n\nMEMBER\n}\n";
+    private const string Type = "using System;\nusing System.Collections.Generic;\nusing System.Globalization;\n\npublic static class ExampleType\n{\n"
+        + "    private static readonly string Name = \"example\";\n\nMEMBER\n\n"
+        + "    private static string Pick(Func<object> make)\n    {\n        return \"object\";\n    }\n\n"
+        + "    private static string Pick(Func<IFormattable> make)\n    {\n        return \"formattable\";\n    }\n\n"
+        + "    public class Base\n    {\n        public Base(Func<object> make)\n        {\n        }\n\n"
+        + "        public Base(Func<IFormattable> make)\n        {\n        }\n    }\n\n"
+        + "    public sealed class Table\n    {\n        public string this[Func<object> key] { get => \"object\"; set { } }\n\n"
+        + "        public string this[Func<IFormattable> key] { get => \"formattable\"; set { } }\n    }\n\n"
+        + "    public readonly record struct Route(string Kind)\n    {\n"
+        + "        public static Route operator /(Route left, object right) => new(\"object\");\n\n"
+        + "        public static Route operator /(Route left, IFormattable right) => new(\"formattable\");\n    }\n}\n";
 
     /// <summary>
     /// Verifies the call stays where a hole holds a number, a date, or a value of unknown type, where the provider is
@@ -86,6 +95,29 @@ public sealed class InvariantInterpolationTests
     }
 
     /// <summary>
+    /// Verifies nothing is reported where the string alone would convert differently from the call and so change what
+    /// a member returns, or which method, constructor, indexer, or operator it is passed to: a lambda's return in a
+    /// member returning object, a constructor initializer, a primary constructor base, or a field initializer, an
+    /// indexer in an object initializer, an operator, and a conditional with an IFormattable branch, whose type the
+    /// string would change.
+    /// </summary>
+    /// <param name="written">A member that must report nothing.</param>
+    [Theory]
+    [InlineData("    public static object Run(string name)\n    {\n        return Pick(() =>\n        {\n            return string.Create(CultureInfo.InvariantCulture, $\"{name}\");\n        });\n    }")]
+    [InlineData("    public static object Run(string name)\n    {\n        Table table = new() { [() => string.Create(CultureInfo.InvariantCulture, $\"{name}\")] = \"set\" };\n\n        return table;\n    }")]
+    [InlineData("    public static object Run(string name)\n    {\n        return new Route(\"root\") / string.Create(CultureInfo.InvariantCulture, $\"{name}\");\n    }")]
+    [InlineData("    public static object Run(string name, bool ready)\n    {\n        object value = ready ? string.Create(CultureInfo.InvariantCulture, $\"{name}\") : (IFormattable)1.5;\n\n        return value;\n    }")]
+    [InlineData("    public sealed class Derived : Base\n    {\n        public Derived(string name)\n            : base(() =>\n            {\n                return string.Create(CultureInfo.InvariantCulture, $\"{name}\");\n            })\n        {\n        }\n    }")]
+    [InlineData("    public sealed class Derived(string name) : Base(() =>\n    {\n        return string.Create(CultureInfo.InvariantCulture, $\"{name}\");\n    });")]
+    [InlineData("    private static readonly string Label = Pick(() =>\n    {\n        return string.Create(CultureInfo.InvariantCulture, $\"{Name}\");\n    });")]
+    public async Task KeepsWhatTheStringWouldConvertTo(string written)
+    {
+        string source = Type.Replace(oldValue: "MEMBER", written, StringComparison.Ordinal);
+
+        Assert.Empty(await AnalyzerTestHarness.Analyze(new InvariantInterpolationAnalyzer(), source));
+    }
+
+    /// <summary>
     /// Verifies a call and the call in one of its holes are both reported, since the hole takes a string from either
     /// and so neither changes what stands around the other.
     /// </summary>
@@ -104,8 +136,8 @@ public sealed class InvariantInterpolationTests
     /// a char, or a Guid, with format clauses kept, whether the call is a value, an argument, split over lines, or
     /// names its arguments; where it is joined to a literal, joined to an interpolated string that no handler overload
     /// can take, returned by a lambda or a local function, passed to a local function, or a branch of a conditional or
-    /// switch expression, none of which changes what a call around it binds to; and that of two calls safe to unwrap
-    /// only one at a time, the first is unwrapped.
+    /// switch expression, none of which changes what a call around it binds to; that of two calls safe to unwrap only
+    /// one at a time, the first is unwrapped; and that a call inside another's string is unwrapped too, after it.
     /// </summary>
     /// <param name="written">The statements as written.</param>
     /// <param name="expected">The statements after the fix.</param>
@@ -139,6 +171,8 @@ public sealed class InvariantInterpolationTests
     [InlineData("Debug.Assert(ready, string.Create(CultureInfo.InvariantCulture, $\"{name}\"), string.Create(CultureInfo.InvariantCulture, $\"{day}\"));\n\nreturn name;",
         "Debug.Assert(ready, $\"{name}\", string.Create(CultureInfo.InvariantCulture, $\"{day}\"));\n\nreturn name;")]
     [InlineData("return Pick(() => Print(string.Create(CultureInfo.InvariantCulture, $\"{name}\")));", "return Pick(() => Print($\"{name}\"));")]
+    [InlineData("return string.Create(CultureInfo.InvariantCulture, $\"{string.Create(CultureInfo.InvariantCulture, $\"{name}\")} is ready\");",
+        "return $\"{$\"{name}\"} is ready\";")]
     [InlineData("string Shout(string text) => text;\n\nreturn Shout($\"{name} is \" + string.Create(CultureInfo.InvariantCulture, $\"{day}\"));",
         "string Shout(string text) => text;\n\nreturn Shout($\"{name} is \" + $\"{day}\");")]
     [InlineData("object Make() => string.Create(CultureInfo.InvariantCulture, $\"{name} is ready\");\n\nreturn (string)Make();",
@@ -154,7 +188,12 @@ public sealed class InvariantInterpolationTests
 
     /// <summary>
     /// Verifies the string is written alone where no statement stands around the call: in an expression-bodied
-    /// property, method, or accessor, and in the initializer of a field or a property.
+    /// property, method, or accessor, and in the initializer of a field or a property; and where a statement is bound
+    /// with what holds it: a lambda's return or a local function's return or yield in a member returning object, and a
+    /// statement in a lambda in a field initializer, a property initializer, a constructor initializer, or a primary
+    /// constructor base, whose string converts as the call did; an arm of a switch expression with an IFormattable arm,
+    /// which, unlike a conditional, keeps the string's type; and that Fix All leaves a member marked as generated, which
+    /// the rule does not report, as written.
     /// </summary>
     /// <param name="written">The member as written.</param>
     /// <param name="expected">The member after the fix.</param>
@@ -171,6 +210,26 @@ public sealed class InvariantInterpolationTests
         "    public static string Label { get; } = $\"{Name} is ready\";")]
     [InlineData("    public static readonly Func<string> Make = () => string.Create(CultureInfo.InvariantCulture, $\"{Name} is ready\");",
         "    public static readonly Func<string> Make = () => $\"{Name} is ready\";")]
+    [InlineData("    public static object Run(string name)\n    {\n        Func<string> make = () =>\n        {\n            return string.Create(CultureInfo.InvariantCulture, $\"{name}\");\n        };\n\n        return make();\n    }",
+        "    public static object Run(string name)\n    {\n        Func<string> make = () =>\n        {\n            return $\"{name}\";\n        };\n\n        return make();\n    }")]
+    [InlineData("    public static object Run()\n    {\n        string Describe()\n        {\n            return string.Create(CultureInfo.InvariantCulture, $\"{Name} is ready\");\n        }\n\n        return Describe();\n    }",
+        "    public static object Run()\n    {\n        string Describe()\n        {\n            return $\"{Name} is ready\";\n        }\n\n        return Describe();\n    }")]
+    [InlineData("    public static object Run()\n    {\n        IEnumerable<string> Lines()\n        {\n            yield return string.Create(CultureInfo.InvariantCulture, $\"{Name} is ready\");\n        }\n\n        return Lines();\n    }",
+        "    public static object Run()\n    {\n        IEnumerable<string> Lines()\n        {\n            yield return $\"{Name} is ready\";\n        }\n\n        return Lines();\n    }")]
+    [InlineData("    public static readonly Func<string> Make = () =>\n    {\n        string text = string.Create(CultureInfo.InvariantCulture, $\"{Name} is ready\");\n\n        return text;\n    };",
+        "    public static readonly Func<string> Make = () =>\n    {\n        string text = $\"{Name} is ready\";\n\n        return text;\n    };")]
+    [InlineData("    public static Func<string> Make { get; } = () =>\n    {\n        string text = string.Create(CultureInfo.InvariantCulture, $\"{Name} is ready\");\n\n        return text;\n    };",
+        "    public static Func<string> Make { get; } = () =>\n    {\n        string text = $\"{Name} is ready\";\n\n        return text;\n    };")]
+    [InlineData("    public sealed class Derived : Base\n    {\n        public Derived(string name)\n            : base(() =>\n            {\n                string text = string.Create(CultureInfo.InvariantCulture, $\"{name}\");\n\n                return text;\n            })\n        {\n        }\n    }",
+        "    public sealed class Derived : Base\n    {\n        public Derived(string name)\n            : base(() =>\n            {\n                string text = $\"{name}\";\n\n                return text;\n            })\n        {\n        }\n    }")]
+    [InlineData("    public sealed class Derived(string name) : Base(() =>\n    {\n        string text = string.Create(CultureInfo.InvariantCulture, $\"{name}\");\n\n        return text;\n    });",
+        "    public sealed class Derived(string name) : Base(() =>\n    {\n        string text = $\"{name}\";\n\n        return text;\n    });")]
+    [InlineData("    private static readonly string Label = Pick(() =>\n    {\n        string text = string.Create(CultureInfo.InvariantCulture, $\"{Name}\");\n\n        return text;\n    });",
+        "    private static readonly string Label = Pick(() =>\n    {\n        string text = $\"{Name}\";\n\n        return text;\n    });")]
+    [InlineData("    public static object Run(string name, bool ready)\n    {\n        object value = ready switch { true => string.Create(CultureInfo.InvariantCulture, $\"{name}\"), false => (IFormattable)1.5 };\n\n        return value;\n    }",
+        "    public static object Run(string name, bool ready)\n    {\n        object value = ready switch { true => $\"{name}\", false => (IFormattable)1.5 };\n\n        return value;\n    }")]
+    [InlineData("    [System.CodeDom.Compiler.GeneratedCode(\"tool\", \"1.0\")]\n    public static string Generated() => string.Create(CultureInfo.InvariantCulture, $\"{Name}\");\n\n    public static string Label => string.Create(CultureInfo.InvariantCulture, $\"{Name} is ready\");",
+        "    [System.CodeDom.Compiler.GeneratedCode(\"tool\", \"1.0\")]\n    public static string Generated() => string.Create(CultureInfo.InvariantCulture, $\"{Name}\");\n\n    public static string Label => $\"{Name} is ready\";")]
     public async Task WritesTheStringAloneInAMember(string written, string expected)
     {
         string source = Type.Replace(oldValue: "MEMBER", written, StringComparison.Ordinal);

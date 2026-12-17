@@ -1,5 +1,8 @@
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Composition;
+using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 
 using Microsoft.CodeAnalysis;
@@ -17,7 +20,8 @@ namespace NetAgents.Analyzers.CodeFixes.Readability;
 /// </summary>
 /// <remarks>
 /// The string keeps every hole as written and takes the call's place, and is offered only while the analyzer's check
-/// still holds against the current text.
+/// still holds against the current text. Fix All checks the calls of a statement together, once, and writes a call
+/// inside another in a later pass, since a string is taken from its call as written.
 /// </remarks>
 [ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(InvariantInterpolationCodeFixProvider))]
 [Shared]
@@ -29,7 +33,9 @@ public sealed class InvariantInterpolationCodeFixProvider : CodeFixProvider
     /// <inheritdoc />
     public override FixAllProvider GetFixAllProvider()
     {
-        return WellKnownFixAllProviders.BatchFixer;
+        return FixAllProvider.Create(static async (context, document, diagnostics) => await UnwrapAll(document,
+            diagnostics,
+            context.CancellationToken).ConfigureAwait(continueOnCapturedContext: false));
     }
 
     /// <inheritdoc />
@@ -46,14 +52,14 @@ public sealed class InvariantInterpolationCodeFixProvider : CodeFixProvider
         if (root is null || model is null)
             return;
 
+        InvariantInterpolation.Checks checks = new();
+
         foreach (Diagnostic diagnostic in context.Diagnostics)
         {
             if (root.FindNode(diagnostic.Location.SourceSpan, getInnermostNodeForTie: true) is not InvocationExpressionSyntax call)
                 continue;
 
-            InterpolatedStringExpressionSyntax? text = InvariantInterpolation.GetUnwrapped(call,
-                model,
-                context.CancellationToken);
+            InterpolatedStringExpressionSyntax? text = checks.GetUnwrapped(call, model, context.CancellationToken);
 
             if (text is null)
                 continue;
@@ -63,5 +69,62 @@ public sealed class InvariantInterpolationCodeFixProvider : CodeFixProvider
                     nameof(InvariantInterpolationCodeFixProvider)),
                 diagnostic);
         }
+    }
+
+    // Writes the string of every reported call that still passes the check, outermost first, until none is left.
+    private static async Task<Document> UnwrapAll(Document document, ImmutableArray<Diagnostic> diagnostics, CancellationToken cancellationToken)
+    {
+        SyntaxNode? root = await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
+
+        if (root is null)
+            return document;
+
+        InvocationExpressionSyntax[] reported = [.. diagnostics.Select(diagnostic => root.FindNode(diagnostic.Location.SourceSpan, getInnermostNodeForTie: true))
+            .OfType<InvocationExpressionSyntax>()];
+
+        Document unwrapping = document.WithSyntaxRoot(root.TrackNodes(reported));
+        bool changed = true;
+
+        while (changed)
+        {
+            Document? next = await UnwrapOutermost(unwrapping, reported, cancellationToken)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+            changed = next is not null;
+            unwrapping = next ?? unwrapping;
+        }
+
+        return unwrapping;
+    }
+
+    // Writes the strings of the reported calls that pass the check and sit inside no other such call, or returns
+    // nothing when there is none.
+    private static async Task<Document?> UnwrapOutermost(Document document, InvocationExpressionSyntax[] reported, CancellationToken cancellationToken)
+    {
+        SyntaxNode? root = await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
+
+        SemanticModel? model = await document.GetSemanticModelAsync(cancellationToken)
+            .ConfigureAwait(continueOnCapturedContext: false);
+
+        if (root is null || model is null)
+            return null;
+
+        InvariantInterpolation.Checks checks = new();
+        Dictionary<SyntaxNode, InterpolatedStringExpressionSyntax> unwrapped = [];
+
+        foreach (InvocationExpressionSyntax call in root.GetCurrentNodes(reported))
+        {
+            InterpolatedStringExpressionSyntax? text = checks.GetUnwrapped(call, model, cancellationToken);
+
+            if (text is not null)
+                unwrapped[call] = text;
+        }
+
+        SyntaxNode[] outermost = [.. unwrapped.Keys
+            .Where(call => !unwrapped.Keys.Any(other => other != call && other.Span.Contains(call.Span)))];
+
+        return outermost.Length == 0
+            ? null
+            : document.WithSyntaxRoot(root.ReplaceNodes(outermost, (original, rewritten) => unwrapped[original]));
     }
 }

@@ -13,7 +13,8 @@ namespace NetAgents.Analyzers.Readability;
 /// </summary>
 /// <remarks>
 /// The culture changes how numbers and dates print, so around a string whose holes hold only strings, <c>bool</c>,
-/// <c>char</c>, enumeration, or <c>Guid</c> values the call adds nothing; the fix writes the string alone.
+/// <c>char</c>, enumeration, or <c>Guid</c> values the call adds nothing; the fix writes the string alone. The calls of
+/// one statement are checked together, once per compilation.
 /// </remarks>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class InvariantInterpolationAnalyzer() : PolicyAnalyzer(Rule)
@@ -34,14 +35,19 @@ public sealed class InvariantInterpolationAnalyzer() : PolicyAnalyzer(Rule)
     /// <inheritdoc />
     protected override void RegisterAnalysisActions(AnalysisContext context)
     {
-        context.RegisterSyntaxNodeAction(AnalyzeInvocation, SyntaxKind.InvocationExpression);
+        context.RegisterCompilationStartAction(static start =>
+        {
+            InvariantInterpolation.Checks checks = new();
+
+            start.RegisterSyntaxNodeAction(analysis => AnalyzeInvocation(analysis, checks), SyntaxKind.InvocationExpression);
+        });
     }
 
-    private static void AnalyzeInvocation(SyntaxNodeAnalysisContext context)
+    private static void AnalyzeInvocation(SyntaxNodeAnalysisContext context, InvariantInterpolation.Checks checks)
     {
         InvocationExpressionSyntax call = (InvocationExpressionSyntax)context.Node;
 
-        if (InvariantInterpolation.GetUnwrapped(call, context.SemanticModel, context.CancellationToken) is not null)
+        if (checks.GetUnwrapped(call, context.SemanticModel, context.CancellationToken) is not null)
             context.ReportDiagnostic(Diagnostic.Create(Rule, call.GetLocation()));
     }
 }
