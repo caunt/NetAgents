@@ -18,6 +18,8 @@ public sealed class InvariantInterpolationTests
     private const string Method = "using System;\nusing System.Diagnostics;\nusing System.Globalization;\n\npublic static class ExampleType\n{\n"
         + "    public static string Run(string name, int count, DayOfWeek day, DayOfWeek? rest, bool ready, char letter, Guid identifier)\n    {\nBODY\n    }\n\n"
         + "    private static string Print(string value)\n    {\n        return value;\n    }\n\n"
+        + "    private static void Invoke(Action action)\n    {\n    }\n\n"
+        + "    private static void Start(Func<System.Threading.Tasks.Task> action)\n    {\n    }\n\n"
         + "    private static string Pick(object value)\n    {\n        return \"object\";\n    }\n\n"
         + "    private static string Pick(IFormattable value)\n    {\n        return \"formattable\";\n    }\n\n"
         + "    private static string Pick(Func<object> make)\n    {\n        return \"object\";\n    }\n\n"
@@ -49,8 +51,10 @@ public sealed class InvariantInterpolationTests
     /// <summary>
     /// Verifies the call stays where a hole holds a number, a date, or a value of unknown type, where the provider is
     /// another culture, where a comment sits outside the string, where the string alone would bind its call to an
-    /// interpolated string handler, and where the call is an indexer key, a tuple element, or an argument of a
-    /// target-typed new, which the rule never reported.
+    /// interpolated string handler, where the call is an indexer key, a tuple element, or an argument of a target-typed
+    /// new, which the rule never reported, and where the call's value is thrown away, as a statement, a for loop's
+    /// iterator, or the expression body of a local function or lambda that returns nothing, whether the lambda is stored,
+    /// cast, or passed to a method, async or not, since the string alone is no statement.
     /// </summary>
     /// <param name="statements">A method body that must report nothing.</param>
     [Theory]
@@ -64,6 +68,13 @@ public sealed class InvariantInterpolationTests
     [InlineData("System.Collections.Generic.Dictionary<string, int> counts = new();\n\ncounts[string.Create(CultureInfo.InvariantCulture, $\"{name}\")] = count;\n\nreturn name;")]
     [InlineData("var (text, other) = (string.Create(CultureInfo.InvariantCulture, $\"{name} is ready\"), count);\n\nreturn text;")]
     [InlineData("System.Text.StringBuilder builder = new(string.Create(CultureInfo.InvariantCulture, $\"{name}\"));\n\nreturn builder.ToString();")]
+    [InlineData("string.Create(CultureInfo.InvariantCulture, $\"{name}\");\n\nreturn name;")]
+    [InlineData("void Log() => string.Create(CultureInfo.InvariantCulture, $\"{name}\");\n\nLog();\n\nreturn name;")]
+    [InlineData("for (int index = 0; index < 1; index++, string.Create(CultureInfo.InvariantCulture, $\"{name}\"))\n{\n}\n\nreturn name;")]
+    [InlineData("Action log = () => string.Create(CultureInfo.InvariantCulture, $\"{name}\");\n\nlog();\n\nreturn name;")]
+    [InlineData("Invoke(() => string.Create(CultureInfo.InvariantCulture, $\"{name}\"));\n\nreturn name;")]
+    [InlineData("Start(async () => string.Create(CultureInfo.InvariantCulture, $\"{name}\"));\n\nreturn name;")]
+    [InlineData("object log = (Action)(() => string.Create(CultureInfo.InvariantCulture, $\"{name}\"));\n\nreturn name;")]
     public async Task KeepsCallsThatCanChangeTheText(string statements)
     {
         Assert.Empty(await AnalyzerTestHarness.Analyze(new InvariantInterpolationAnalyzer(), Wrap(statements)));
@@ -114,7 +125,8 @@ public sealed class InvariantInterpolationTests
     /// not, in a member returning object, a constructor initializer, a primary constructor base, or a field initializer,
     /// an indexer in an object initializer, a collection initializer's Add, an operator, a switch expression with an
     /// IFormattable arm passed to a method, a conditional with an IFormattable branch, whose type the string would
-    /// change, and a call the string would make ambiguous.
+    /// change, and a call the string would make ambiguous; and a call that is the expression body of a method returning
+    /// nothing, where the string alone would be no statement.
     /// </summary>
     /// <param name="written">A member that must report nothing.</param>
     [Theory]
@@ -129,6 +141,7 @@ public sealed class InvariantInterpolationTests
     [InlineData("    public sealed class Derived : Base\n    {\n        public Derived(string name)\n            : base(() =>\n            {\n                return string.Create(CultureInfo.InvariantCulture, $\"{name}\");\n            })\n        {\n        }\n    }")]
     [InlineData("    public sealed class Derived(string name) : Base(() =>\n    {\n        return string.Create(CultureInfo.InvariantCulture, $\"{name}\");\n    });")]
     [InlineData("    private static readonly string Label = Pick(() =>\n    {\n        return string.Create(CultureInfo.InvariantCulture, $\"{Name}\");\n    });")]
+    [InlineData("    public static void Log(string name) => string.Create(CultureInfo.InvariantCulture, $\"{name}\");")]
     public async Task KeepsWhatTheStringWouldConvertTo(string written)
     {
         string source = Type.Replace(oldValue: "MEMBER", written, StringComparison.Ordinal);
@@ -166,12 +179,12 @@ public sealed class InvariantInterpolationTests
 
     /// <summary>
     /// Verifies the string is written alone when its holes hold strings, enumerations, nullable ones included, a bool,
-    /// a char, or a Guid, with format clauses kept, whether the call is a value, an argument, split over lines, or
-    /// names its arguments; where it is joined to a literal, joined to an interpolated string that no handler overload
-    /// can take, returned by a lambda or a local function, generic or not, passed to a local function, or a branch of a conditional or
-    /// switch expression, none of which changes what a call around it binds to; that of two calls safe to unwrap only
-    /// one at a time, whether in one statement or returned by one lambda, the first is unwrapped; and that a call inside
-    /// another's string is unwrapped too, after it.
+    /// a char, or a Guid, with format clauses kept, whether the call is a value, an argument, assigned to a discard,
+    /// split over lines, or names its arguments; where it is joined to a literal, joined to an interpolated string that
+    /// no handler overload can take, returned by a lambda or a local function, generic or not, passed to a local
+    /// function, or a branch of a conditional or switch expression, none of which changes what a call around it binds
+    /// to; that of two calls safe to unwrap only one at a time, whether in one statement or returned by one lambda, the
+    /// first is unwrapped; and that a call inside another's string is unwrapped too, after it.
     /// </summary>
     /// <param name="written">The statements as written.</param>
     /// <param name="expected">The statements after the fix.</param>
@@ -184,6 +197,7 @@ public sealed class InvariantInterpolationTests
     [InlineData("return Print(string.Create(CultureInfo.InvariantCulture, $\"{name} is ready\"));", "return Print($\"{name} is ready\");")]
     [InlineData("throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture, $\"{name} failed\"));",
         "throw new InvalidOperationException($\"{name} failed\");")]
+    [InlineData("_ = string.Create(CultureInfo.InvariantCulture, $\"{name}\");\n\nreturn name;", "_ = $\"{name}\";\n\nreturn name;")]
     [InlineData("return string.Create(CultureInfo.InvariantCulture,\n    $\"{name} is ready\");", "return $\"{name} is ready\";")]
     [InlineData("return string.Create(CultureInfo.InvariantCulture, handler: $\"{name} is ready\");", "return $\"{name} is ready\";")]
     [InlineData("return string.Create(provider: CultureInfo.InvariantCulture, handler: $\"{name} is ready\");", "return $\"{name} is ready\";")]

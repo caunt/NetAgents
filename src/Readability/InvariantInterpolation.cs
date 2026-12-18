@@ -4,6 +4,7 @@ using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
 
 namespace NetAgents.Analyzers.Readability;
 
@@ -24,7 +25,8 @@ namespace NetAgents.Analyzers.Readability;
 /// operator it is passed to, directly or as what a lambda returns, may then be another one. So the string must leave
 /// every expression around it converting to the same type as before, together with the strings unwrapped before it in
 /// the same anchor: the node the compiler binds again on its own around the call. A call holding a comment outside the
-/// string is left alone, because the comment would be lost.
+/// string is left alone, because the comment would be lost, and so is a call whose value is thrown away, because the
+/// string alone is no statement.
 /// </para>
 /// </remarks>
 internal static class InvariantInterpolation
@@ -60,6 +62,10 @@ internal static class InvariantInterpolation
             return null;
 
         if (model.GetSymbolInfo(call, cancellationToken).Symbol is not IMethodSymbol method || !IsFormattingCreate(method))
+            return null;
+
+        // A string alone is no statement, so a call whose value is thrown away keeps its place.
+        if (IsDiscarded(call, model, cancellationToken))
             return null;
 
         ArgumentSyntax? provider = GetArgument(call, method.Parameters[index: 0]);
@@ -105,6 +111,15 @@ internal static class InvariantInterpolation
             && (type.SpecialType is SpecialType.System_String or SpecialType.System_Boolean or SpecialType.System_Char
                 || type.TypeKind is TypeKind.Enum
                 || type.ToDisplayString() is "System.Guid");
+    }
+
+    // Whether the call's value is thrown away: as a statement of its own, a for loop's initializer or iterator, or the
+    // expression body of a member, local function, or lambda that returns nothing. Only there is it a statement, so
+    // only there is its operation looked up.
+    private static bool IsDiscarded(InvocationExpressionSyntax call, SemanticModel model, CancellationToken cancellationToken)
+    {
+        return call.Parent is ExpressionStatementSyntax or ForStatementSyntax or ArrowExpressionClauseSyntax or AnonymousFunctionExpressionSyntax
+            && model.GetOperation(call, cancellationToken)?.Parent is IExpressionStatementOperation;
     }
 
     // The overload that formats an interpolated string with a provider and nothing else.
