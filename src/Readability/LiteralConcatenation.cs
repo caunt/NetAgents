@@ -222,7 +222,7 @@ internal static class LiteralConcatenation
     // reach it as one text, though every type stays the same.
     private static bool JoinsHandlerTexts(BinaryExpressionSyntax top, List<ExpressionSyntax> pieces, SemanticModel model, CancellationToken cancellationToken)
     {
-        if (!model.GetConversion(top, cancellationToken).IsInterpolatedStringHandler)
+        if (!ReachesHandler(top, model, cancellationToken))
             return false;
 
         bool text = false;
@@ -283,5 +283,22 @@ internal static class LiteralConcatenation
         return merged is not LiteralExpressionSyntax literal || merged.ContainsDiagnostics
             ? null
             : string.Equals(literal.Token.ValueText, value, StringComparison.Ordinal) ? merged : null;
+    }
+
+    // Whether the run converts to a handler, alone or as part of a longer addition of interpolated strings, in
+    // parentheses or not: the compiler records the handler conversion on the whole addition, not on its parts.
+    private static bool ReachesHandler(ExpressionSyntax top, SemanticModel model, CancellationToken cancellationToken)
+    {
+        SyntaxNode? node = top;
+
+        while (node is ParenthesizedExpressionSyntax || (node is BinaryExpressionSyntax addition && addition.IsKind(SyntaxKind.AddExpression)))
+        {
+            if (model.GetConversion(node, cancellationToken).IsInterpolatedStringHandler)
+                return true;
+
+            node = node.Parent;
+        }
+
+        return false;
     }
 }

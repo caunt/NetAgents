@@ -81,7 +81,8 @@ public sealed class LiteralConcatenationTests
     /// handler, a handler that also converts from a string, which would take the merged string through its own
     /// conversion, as an argument, a params argument, an operand, a variable, an element of a collection or an array,
     /// or what an iterator yields, an addition of interpolated strings passed to a handler whose texts would meet where
-    /// the pieces join, also across an empty piece, which the handler would take in one call instead of two, a
+    /// the pieces join, also across an empty piece or as part of a longer addition, in parentheses or not, which the
+    /// handler would take in one call instead of two, a
     /// collection initializer's Add, an operator, and a call, a new, a constructor
     /// initializer, or a primary constructor base the string would make ambiguous, also returned by a lambda, async or
     /// not, in a member or a field initializer, whichever overload is declared first, and returned by a lambda as a
@@ -127,6 +128,9 @@ public sealed class LiteralConcatenationTests
     [InlineData("    public static object Run(string name, int count)\n    {\n        (string, int) pair = ($\"{name}\" + \"!\", count);\n\n        return pair;\n    }")]
     [InlineData("    public static object Run(string name)\n    {\n        return Write($\"{name}x\" + $\"y{name}\");\n    }")]
     [InlineData("    public static object Run(string name)\n    {\n        return Write($\"{name}x\" + $\"\" + $\"y{name}\");\n    }")]
+    [InlineData("    public static object Run(string name)\n    {\n        return Write(($\"{name}x\" + $\"y{name}\") + $\"{name}\");\n    }")]
+    [InlineData("    public static object Run(string name)\n    {\n        return Write($\"{name}x\" + $\"y{name}\" + ($\"{name}\"));\n    }")]
+    [InlineData("    public static object Run(string name)\n    {\n        return Write($\"{name}\" + ($\"{name}x\" + $\"y{name}\"));\n    }")]
     public async Task KeepsWhatTheStringWouldConvertTo(string written)
     {
         string source = Type.Replace(oldValue: "MEMBER", written, StringComparison.Ordinal);
