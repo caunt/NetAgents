@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Text;
 
 using NetAgents.Analyzers.CodeFixes.Readability;
 using NetAgents.Analyzers.Readability;
@@ -30,6 +31,8 @@ public sealed class InvariantInterpolationTests
 
     private const string Type = "using System;\nusing System.Collections.Generic;\nusing System.Globalization;\nusing System.Threading.Tasks;\n\n"
         + "public static class ExampleType\n{\n    private static readonly string Name = \"example\";\n\nMEMBER\n\n"
+        + "    private static string Both(Func<object> first, Func<object> second)\n    {\n        return \"object\";\n    }\n\n"
+        + "    private static string Both(Func<IFormattable> first, Func<IFormattable> second)\n    {\n        return \"formattable\";\n    }\n\n"
         + "    private static string Pick(object value)\n    {\n        return \"object\";\n    }\n\n"
         + "    private static string Pick(IFormattable value)\n    {\n        return \"formattable\";\n    }\n\n"
         + "    private static string Pick(Func<object> make)\n    {\n        return \"object\";\n    }\n\n"
@@ -211,6 +214,22 @@ public sealed class InvariantInterpolationTests
     }
 
     /// <summary>
+    /// Verifies a call in a hole of another is left alone where its string would change a call in that hole, and the
+    /// call around it is still reported.
+    /// </summary>
+    [Fact]
+    public async Task ReportsTheCallAroundOneLeftAlone()
+    {
+        string written = Wrap(statements: "return Print(string.Create(CultureInfo.InvariantCulture, $\"{Pick(() => string.Create(CultureInfo.InvariantCulture, $\"{name}\"))}\"));");
+
+        Diagnostic[] reported = await AnalyzerTestHarness.Analyze(new InvariantInterpolationAnalyzer(), written);
+
+        TextSpan span = Assert.Single(reported).Location.SourceSpan;
+
+        Assert.Equal(expected: "string.Create(CultureInfo.InvariantCulture, $\"{Pick(() => string.Create(CultureInfo.InvariantCulture, $\"{name}\"))}\")", written[span.Start..span.End]);
+    }
+
+    /// <summary>
     /// Verifies the fix for one call of a group is offered and made by itself, the others left as written.
     /// </summary>
     [Fact]
@@ -299,7 +318,8 @@ public sealed class InvariantInterpolationTests
     /// statement in a lambda in a field initializer, a property initializer, a constructor initializer, or a primary
     /// constructor base, whose string converts as the call did; an arm of a switch expression with an IFormattable arm,
     /// which, unlike a conditional, keeps the string's type; what a generic local function returns as a type built with
-    /// its type parameter that converts from a string the same way before and after; and that Fix All leaves a member
+    /// its type parameter that converts from a string the same way before and after; that of two calls in the hole of a
+    /// call left alone that change a binding only together, the first is unwrapped; and that Fix All leaves a member
     /// marked as generated, which the rule does not report, as written.
     /// </summary>
     /// <param name="written">The member as written.</param>
@@ -339,6 +359,8 @@ public sealed class InvariantInterpolationTests
         "    [System.CodeDom.Compiler.GeneratedCode(\"tool\", \"1.0\")]\n    public static string Generated() => string.Create(CultureInfo.InvariantCulture, $\"{Name}\");\n\n    public static string Label => $\"{Name} is ready\";")]
     [InlineData("    public static object Run(string name)\n    {\n        Wrapper<T> Make<T>() => string.Create(CultureInfo.InvariantCulture, $\"{name}\");\n\n        return Make<int>();\n    }",
         "    public static object Run(string name)\n    {\n        Wrapper<T> Make<T>() => $\"{name}\";\n\n        return Make<int>();\n    }")]
+    [InlineData("    public static object Run(string name, string day)\n    {\n        return Pick(() => string.Create(CultureInfo.InvariantCulture, $\"{Both(() => string.Create(CultureInfo.InvariantCulture, $\"{name}\"), () => string.Create(CultureInfo.InvariantCulture, $\"{day}\"))}\"));\n    }",
+        "    public static object Run(string name, string day)\n    {\n        return Pick(() => string.Create(CultureInfo.InvariantCulture, $\"{Both(() => $\"{name}\", () => string.Create(CultureInfo.InvariantCulture, $\"{day}\"))}\"));\n    }")]
     public async Task WritesTheStringAloneInAMember(string written, string expected)
     {
         string source = Type.Replace(oldValue: "MEMBER", written, StringComparison.Ordinal);

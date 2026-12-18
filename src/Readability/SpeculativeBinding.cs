@@ -394,25 +394,10 @@ internal static class SpeculativeBinding
             return _alone.GetOrAdd(node, checkedNode => BindAlike(anchor, alone, model, cancellationToken)) ? rewrite : null;
         }
 
-        // The outermost rewrites made, without those that hold any of these rewrites, and these rewrites.
-        private static Dictionary<SyntaxNode, ExpressionSyntax> Apart(Dictionary<SyntaxNode, ExpressionSyntax> made, List<KeyValuePair<TNode, ExpressionSyntax>> rewrites)
-        {
-            Dictionary<SyntaxNode, ExpressionSyntax> together = [];
-
-            foreach (KeyValuePair<SyntaxNode, ExpressionSyntax> outer in made)
-            {
-                if (!rewrites.Exists(pair => Holds(outer.Key, pair.Key)))
-                    together[outer.Key] = outer.Value;
-            }
-
-            foreach (KeyValuePair<TNode, ExpressionSyntax> pair in rewrites)
-                together[pair.Key] = pair.Value;
-
-            return together;
-        }
-
-        // Keeps the rewrites of one level that convert alike apart from the rewrites that hold them, together with the
-        // outermost made elsewhere: all at once where the level does, otherwise each on its own.
+        // Keeps the rewrites of one level that convert alike apart from the rewrites that hold them, in the order written,
+        // each only while the anchor converts alike with it, with those of the level kept before it, and with the
+        // outermost made that hold none of the level, as MakeOutermost makes the outermost: two rewrites in the hole of
+        // one left alone can change a call there only together.
         private static void KeepNested(SyntaxNode anchor,
             List<KeyValuePair<TNode, ExpressionSyntax>> level,
             Dictionary<SyntaxNode, ExpressionSyntax> made,
@@ -420,11 +405,19 @@ internal static class SpeculativeBinding
             SemanticModel model,
             CancellationToken cancellationToken)
         {
-            bool together = BindAlike(anchor, Apart(made, level), model, cancellationToken);
+            Dictionary<SyntaxNode, ExpressionSyntax> taken = [];
+
+            foreach (KeyValuePair<SyntaxNode, ExpressionSyntax> outer in made)
+            {
+                if (!level.Exists(pair => Holds(outer.Key, pair.Key)))
+                    taken[outer.Key] = outer.Value;
+            }
+
+            MakeRun(anchor, level, taken, model, cancellationToken);
 
             foreach (KeyValuePair<TNode, ExpressionSyntax> pair in level)
             {
-                if (together || BindAlike(anchor, Apart(made, rewrites: [pair]), model, cancellationToken))
+                if (taken.ContainsKey(pair.Key))
                     kept[pair.Key] = pair.Value;
             }
         }
@@ -444,9 +437,15 @@ internal static class SpeculativeBinding
 
             MakeRun(anchor, outermost, made, model, cancellationToken);
 
-            KeyValuePair<TNode, ExpressionSyntax> first = outermost.Find(pair => made.ContainsKey(pair.Key));
+            if (made.Count < 2)
+                return made;
 
-            if (made.Count < 2 || BindAlike(anchor, Apart(made: [], rewrites: [first]), model, cancellationToken))
+            KeyValuePair<TNode, ExpressionSyntax> first = outermost.Find(pair => made.ContainsKey(pair.Key));
+            Dictionary<SyntaxNode, ExpressionSyntax> alone = [];
+
+            alone[first.Key] = first.Value;
+
+            if (BindAlike(anchor, alone, model, cancellationToken))
                 return made;
 
             made.Clear();
@@ -501,7 +500,7 @@ internal static class SpeculativeBinding
         // The rewrites checked in this anchor that the rule makes: the outermost as MakeOutermost makes them, and each
         // rewrite in a hole of another checked apart from it, together with the outermost made elsewhere, because the
         // hole takes a string from either, so neither changes what stands around the other. Rewrites held by as many
-        // others form a level, none of which holds another, so a level is checked at once.
+        // others form a level, none of which holds another, so a level is checked as KeepNested keeps it.
         private Dictionary<TNode, ExpressionSyntax> Check(SyntaxNode anchor, SemanticModel model, CancellationToken cancellationToken)
         {
             List<KeyValuePair<TNode, ExpressionSyntax>> found = FindCandidates(anchor, model, cancellationToken);

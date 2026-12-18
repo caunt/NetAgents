@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Text;
 
 using NetAgents.Analyzers.CodeFixes.Readability;
 using NetAgents.Analyzers.Readability;
@@ -35,6 +36,8 @@ public sealed class LiteralConcatenationTests
         + "    private static string Prefer(Func<IComparable> make)\n    {\n        return \"comparable\";\n    }\n\n"
         + "    private static string Mix(Func<string> make, long count)\n    {\n        return \"string\";\n    }\n\n"
         + "    private static string Mix(Func<IFormattable> make, int count)\n    {\n        return \"formattable\";\n    }\n\n"
+        + "    private static string Both(Func<object> first, Func<object> second)\n    {\n        return \"object\";\n    }\n\n"
+        + "    private static string Both(Func<IFormattable> first, Func<IFormattable> second)\n    {\n        return \"formattable\";\n    }\n\n"
         + "    [System.Runtime.CompilerServices.InterpolatedStringHandler]\n    public struct Line\n    {\n        public Line(int literalLength, int formattedCount)\n        {\n        }\n\n        public void AppendLiteral(string value)\n        {\n        }\n\n        public void AppendFormatted<T>(T value)\n        {\n        }\n\n        public static implicit operator Line(string value) => default;\n    }\n\n"
         + "    private static string Write(Line line)\n    {\n        return \"line\";\n    }\n\n"
         + "    private static string WriteAll(params Line[] lines)\n    {\n        return \"lines\";\n    }\n\n"
@@ -155,6 +158,23 @@ public sealed class LiteralConcatenationTests
     }
 
     /// <summary>
+    /// Verifies a merge in a hole of another is left alone where it would change a call in that hole, and the merge
+    /// around it is still reported.
+    /// </summary>
+    [Fact]
+    public async Task ReportsTheMergeAroundOneLeftAlone()
+    {
+        string written = "    public static object Run(string name)\n    {\n        return Print($\"{Pick(() => $\"{name}\" + \"!\")}\" + \"?\");\n    }";
+        string source = Type.Replace(oldValue: "MEMBER", written, StringComparison.Ordinal);
+
+        Diagnostic[] reported = await AnalyzerTestHarness.Analyze(new LiteralConcatenationAnalyzer(), source);
+
+        TextSpan span = Assert.Single(reported).Location.SourceSpan;
+
+        Assert.Equal(expected: "$\"{Pick(() => $\"{name}\" + \"!\")}\" + \"?\"", source[span.Start..span.End]);
+    }
+
+    /// <summary>
     /// Verifies the fix for one merge of a group is offered and made by itself, the others left as written.
     /// </summary>
     [Fact]
@@ -201,7 +221,8 @@ public sealed class LiteralConcatenationTests
     /// method or a record, and as a handler that also converts from a string, where every piece is an interpolated
     /// string the handler takes the same way, and as what a generic local function returns, a type built with its type
     /// parameter that converts from a string the same way before and after; and that of two merges that change a
-    /// binding only together, the first is made and the second is left alone.
+    /// binding only together, the first is made and the second is left alone, also in the hole of a merge left alone or
+    /// made.
     /// </summary>
     /// <param name="written">The member as written.</param>
     /// <param name="expected">The member after the fix.</param>
@@ -224,6 +245,10 @@ public sealed class LiteralConcatenationTests
         "    public static object Run(string name)\n    {\n        return Write($\"{name} {name}!\");\n    }")]
     [InlineData("    public static object Run(string name)\n    {\n        Wrapper<T> Make<T>() => $\"{name}\" + \"!\";\n\n        return Make<int>();\n    }",
         "    public static object Run(string name)\n    {\n        Wrapper<T> Make<T>() => $\"{name}!\";\n\n        return Make<int>();\n    }")]
+    [InlineData("    public static object Run(string name, string day)\n    {\n        return Pick(() => $\"{Both(() => $\"{name}\" + \"!\", () => $\"{day}\" + \"?\")}\" + \".\");\n    }",
+        "    public static object Run(string name, string day)\n    {\n        return Pick(() => $\"{Both(() => $\"{name}!\", () => $\"{day}\" + \"?\")}\" + \".\");\n    }")]
+    [InlineData("    public static object Run(string name, string day)\n    {\n        return Print($\"{Both(() => $\"{name}\" + \"!\", () => $\"{day}\" + \"?\")}\" + \".\");\n    }",
+        "    public static object Run(string name, string day)\n    {\n        return Print($\"{Both(() => $\"{name}!\", () => $\"{day}\" + \"?\")}.\");\n    }")]
     public async Task WritesPiecesAsOneStringInAMember(string written, string expected)
     {
         string source = Type.Replace(oldValue: "MEMBER", written, StringComparison.Ordinal);
