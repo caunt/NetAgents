@@ -145,11 +145,11 @@ public sealed class InvariantInterpolationTests
     /// initializer, an indexer in an object initializer, a collection initializer's Add, an operator, a switch
     /// expression with an IFormattable arm passed to a method, a conditional with an IFormattable branch, whose type
     /// the string would change, a handler that also converts from a string, which would take the string through its own
-    /// conversion, as an argument, a variable, an element of a collection, or what an iterator yields, and a call, a
-    /// new, a constructor initializer, or a primary constructor base the string would make ambiguous, also returned by
-    /// a lambda, async or not, in a member or a field initializer, whichever overload is declared first, and returned
-    /// by a lambda as a string to a call that would become ambiguous; and a call that is the expression body of a
-    /// method returning nothing, where the string alone would be no statement.
+    /// conversion, as an argument, a params argument, an operand, a variable, an element of a collection, or what an
+    /// iterator yields, and a call, a new, a constructor initializer, or a primary constructor base the string would
+    /// make ambiguous, also returned by a lambda, async or not, in a member or a field initializer, whichever overload
+    /// is declared first, and returned by a lambda as a string to a call that would become ambiguous; and a call that
+    /// is the expression body of a method returning nothing, where the string alone would be no statement.
     /// </summary>
     /// <param name="written">A member that must report nothing.</param>
     [Theory]
@@ -178,6 +178,8 @@ public sealed class InvariantInterpolationTests
     [InlineData("    public sealed class Derived(string name) : Base(() =>\n    {\n        return string.Create(CultureInfo.InvariantCulture, $\"{name}\");\n    });")]
     [InlineData("    private static readonly string Label = Pick(() =>\n    {\n        return string.Create(CultureInfo.InvariantCulture, $\"{Name}\");\n    });")]
     [InlineData("    public static void Log(string name) => string.Create(CultureInfo.InvariantCulture, $\"{name}\");")]
+    [InlineData("    public static object Run(string name)\n    {\n        return WriteAll(string.Create(CultureInfo.InvariantCulture, $\"{name}\"));\n    }")]
+    [InlineData("    public static object Run(string name)\n    {\n        return new Gate() / string.Create(CultureInfo.InvariantCulture, $\"{name}\");\n    }")]
     public async Task KeepsWhatTheStringWouldConvertTo(string written)
     {
         string source = Type.Replace(oldValue: "MEMBER", written, StringComparison.Ordinal);

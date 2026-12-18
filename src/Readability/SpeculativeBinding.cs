@@ -428,10 +428,9 @@ internal static class SpeculativeBinding
 
         // The outermost rewrites of an anchor that are made, in the order written, each only while the anchor converts
         // alike with it and with those made before it: two rewrites safe one at a time can still make an addition that
-        // converts to a handler. A run that converts alike with those made before it is made at once, and one that does
-        // not is halved, so making all of them takes one binding, and leaving k of n unmade about k times the logarithm
-        // of n. The first made must convert alike alone too, since a fix of one diagnostic starts there; where it does
-        // not, which no input is known to cause, they are made one at a time instead.
+        // converts to a handler. They are made as MakeRun makes a run, so making all of them takes one binding. The
+        // first made must convert alike alone too, since a fix of one diagnostic starts there; where it does not, which
+        // no input is known to cause, they are made one at a time instead.
         private static Dictionary<SyntaxNode, ExpressionSyntax> MakeOutermost(SyntaxNode anchor,
             List<KeyValuePair<TNode, ExpressionSyntax>> outermost,
             SemanticModel model,

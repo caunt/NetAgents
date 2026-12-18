@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 using Microsoft.CodeAnalysis;
@@ -139,6 +140,38 @@ public sealed class LiteralConcatenationTests
     }
 
     /// <summary>
+    /// Verifies a statement of more merges than are made one at a time has every merge made around one that must stay,
+    /// in the half of the statement before it and in the half it stands in.
+    /// </summary>
+    [Fact]
+    public async Task MakesEveryMergeAroundOneLeftAloneInALongStatement()
+    {
+        string kept = "Pick(() => $\"{name}\" + \"!\")";
+        string written = JoinedWithPrints(before: 10, kept, after: 9, merged: false);
+
+        string rewritten = await CodeFixTestHarness.FixLiteralConcatenations(written, fixAll: true);
+
+        Assert.Equal(JoinedWithPrints(before: 10, kept, after: 9, merged: true), rewritten);
+    }
+
+    /// <summary>
+    /// Verifies that of two merges that change a binding only together, one ending the first half of a long statement
+    /// and one starting the second, the first is made and the second is left alone.
+    /// </summary>
+    [Fact]
+    public async Task MakesTheFirstOfTwoMergesAcrossTheHalvesOfALongStatement()
+    {
+        string pair = "Both(() => $\"{name}\" + \"a\", () => $\"{name}\" + \"b\")";
+        string written = JoinedWithPrints(before: 11, pair, after: 11, merged: false);
+
+        string rewritten = await CodeFixTestHarness.FixLiteralConcatenations(written, fixAll: true);
+
+        string firstMade = "Both(() => $\"{name}a\", () => $\"{name}\" + \"b\")";
+
+        Assert.Equal(JoinedWithPrints(before: 11, firstMade, after: 11, merged: true), rewritten);
+    }
+
+    /// <summary>
     /// Verifies Fix All is offered in a document, a project, a solution, and the member or the type around a merge.
     /// </summary>
     [Fact]
@@ -276,6 +309,20 @@ public sealed class LiteralConcatenationTests
         string rewritten = await CodeFixTestHarness.FixLiteralConcatenations(source, fixAll: true);
 
         Assert.Equal(Type.Replace(oldValue: "MEMBER", expected, StringComparison.Ordinal), rewritten);
+    }
+
+    // A member returning strings joined with +: calls of Print with a merge, the call given, and more calls of Print,
+    // each Print merge written as one string where merged.
+    private static string JoinedWithPrints(int before, string middle, int after, bool merged)
+    {
+        IEnumerable<string> prints = Enumerable.Range(start: 0, before + after)
+            .Select(index => index.ToString(CultureInfo.InvariantCulture))
+            .Select(number => merged ? "Print($\"{name}" + number + "\")" : "Print($\"{name}\" + \"" + number + "\")");
+
+        string[] calls = [.. prints.Take(before), middle, .. prints.Skip(before)];
+        string member = "    public static object Run(string name)\n    {\n        return " + string.Join(separator: " + ", calls) + ";\n    }";
+
+        return Type.Replace(oldValue: "MEMBER", member, StringComparison.Ordinal);
     }
 
     private static string Wrap(string statements)
