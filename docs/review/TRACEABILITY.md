@@ -46,7 +46,7 @@ Rule S2 is the pack's own and has no source, and so are this repository's own ru
 | 6 | architectural impact | R6.1, R6.2, R6.3 | none | none | Backed by primary sources. |
 | 7 | whether the same goal can be achieved with simpler, less invasive changes | R7.1, R7.2, R7.3 | R7.4 | none | "Simpler" is backed by primary sources (R7.1, R7.2). "Less invasive" is backed only as reuse and scope rules (R7.3, R7.4): no source asks directly for the least invasive way to reach the same goal. |
 
-The evidence rules E1 to E5 are primary-backed (in E2, "from code you read", and in E5, "list every one the author would fix", come from secondary sources); E6 is secondary only. S1 is primary-backed, S2 is the repository owner's own rule, S3 is secondary only.
+The evidence rules E1 to E5 are primary-backed (in E2, "from code you read", and in E5, "list every one the author would fix", come from secondary sources); E6 is secondary only. S1 is primary-backed, S2 is the pack's own rule, S3 is secondary only.
 
 ## Rules to sources
 

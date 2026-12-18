@@ -34,7 +34,7 @@ dotnet add package NetAgents.Analyzers
 
 It requires the latest major .NET SDK. [The package's README](src/Packaging/README.md) explains what builds do and every formatting rule, and [the engineering rules](docs/engineering-rules.md) list every rule it enforces.
 
-Since this change, the README packed with the package, shown on nuget.org, is `src/Packaging/README.md`: it describes only the package and points here for the rule pack.
+The README packed with the package, shown on nuget.org, is `src/Packaging/README.md`: it describes only the package and points here for the rule pack.
 
 ## 📄 License
 
