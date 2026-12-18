@@ -38,17 +38,17 @@ public sealed class InvariantInterpolationAnalyzer() : PolicyAnalyzer(Rule)
     {
         context.RegisterCompilationStartAction(static start =>
         {
-            InvariantInterpolation.Checks checks = new();
+            SpeculativeBinding.Checks<InvocationExpressionSyntax> checks = InvariantInterpolation.CreateChecks();
 
             start.RegisterSyntaxNodeAction(analysis => AnalyzeInvocation(analysis, checks), SyntaxKind.InvocationExpression);
         });
     }
 
-    private static void AnalyzeInvocation(SyntaxNodeAnalysisContext context, InvariantInterpolation.Checks checks)
+    private static void AnalyzeInvocation(SyntaxNodeAnalysisContext context, SpeculativeBinding.Checks<InvocationExpressionSyntax> checks)
     {
         InvocationExpressionSyntax call = (InvocationExpressionSyntax)context.Node;
 
-        if (checks.GetUnwrapped(call, context.SemanticModel, context.CancellationToken) is not null)
+        if (checks.GetRewrite(call, context.SemanticModel, context.CancellationToken) is not null)
             context.ReportDiagnostic(Diagnostic.Create(Rule, call.GetLocation()));
     }
 }

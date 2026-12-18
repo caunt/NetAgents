@@ -53,14 +53,14 @@ public sealed class InvariantInterpolationCodeFixProvider : CodeFixProvider
         if (root is null || model is null)
             return;
 
-        InvariantInterpolation.Checks checks = new();
+        SpeculativeBinding.Checks<InvocationExpressionSyntax> checks = InvariantInterpolation.CreateChecks();
 
         foreach (Diagnostic diagnostic in context.Diagnostics)
         {
             if (root.FindNode(diagnostic.Location.SourceSpan, getInnermostNodeForTie: true) is not InvocationExpressionSyntax call)
                 continue;
 
-            InterpolatedStringExpressionSyntax? text = checks.GetUnwrapped(call, model, context.CancellationToken);
+            ExpressionSyntax? text = checks.GetRewrite(call, model, context.CancellationToken);
 
             if (text is null)
                 continue;
@@ -110,12 +110,12 @@ public sealed class InvariantInterpolationCodeFixProvider : CodeFixProvider
         if (root is null || model is null)
             return null;
 
-        InvariantInterpolation.Checks checks = new();
-        Dictionary<SyntaxNode, InterpolatedStringExpressionSyntax> unwrapped = [];
+        SpeculativeBinding.Checks<InvocationExpressionSyntax> checks = InvariantInterpolation.CreateChecks();
+        Dictionary<SyntaxNode, ExpressionSyntax> unwrapped = [];
 
         foreach (InvocationExpressionSyntax call in root.GetCurrentNodes(reported))
         {
-            InterpolatedStringExpressionSyntax? text = checks.GetUnwrapped(call, model, cancellationToken);
+            ExpressionSyntax? text = checks.GetRewrite(call, model, cancellationToken);
 
             if (text is not null)
                 unwrapped[call] = text;

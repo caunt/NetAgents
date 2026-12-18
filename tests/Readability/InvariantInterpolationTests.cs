@@ -137,6 +137,20 @@ public sealed class InvariantInterpolationTests
     }
 
     /// <summary>
+    /// Verifies a call beside a call with another in one of its holes is reported too, since it is checked with the
+    /// outer call and not with the one inside it.
+    /// </summary>
+    [Fact]
+    public async Task ReportsACallBesideOneInsideAnother()
+    {
+        string written = Wrap(statements: "return Print(string.Create(CultureInfo.InvariantCulture, $\"{string.Create(CultureInfo.InvariantCulture, $\"{name}\")} is ready\")) + Print(string.Create(CultureInfo.InvariantCulture, $\"{day}\"));");
+
+        Diagnostic[] reported = await AnalyzerTestHarness.Analyze(new InvariantInterpolationAnalyzer(), written);
+
+        Assert.Equal(expected: 3, reported.Length);
+    }
+
+    /// <summary>
     /// Verifies a call and the call in one of its holes are both reported, since the hole takes a string from either
     /// and so neither changes what stands around the other.
     /// </summary>
