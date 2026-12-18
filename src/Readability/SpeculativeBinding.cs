@@ -159,6 +159,10 @@ internal static class SpeculativeBinding
         return Speculate(model, anchor, copy) is not null;
     }
 
+    // Whether a node bound again converts as it did: from the same type, to the same type, and through the same
+    // user-defined conversion, if any. A handler type that also converts from a string takes a string through that
+    // conversion, and an interpolated string through the handler's own, which builds the text with other code while
+    // every type stays the same.
     private static bool ConvertsAlike(SyntaxNode written, SyntaxNode rewritten, SemanticModel model, SemanticModel speculative, CancellationToken cancellationToken)
     {
         if (written is not ExpressionSyntax || rewritten is not ExpressionSyntax)
@@ -167,7 +171,18 @@ internal static class SpeculativeBinding
         TypeInfo before = model.GetTypeInfo(written, cancellationToken);
         TypeInfo after = speculative.GetTypeInfo(rewritten, cancellationToken);
 
-        return IsSameType(before.Type, after.Type) && IsSameType(before.ConvertedType, after.ConvertedType);
+        if (!IsSameType(before.Type, after.Type) || !IsSameType(before.ConvertedType, after.ConvertedType))
+            return false;
+
+        IMethodSymbol? was = model.GetConversion(written, cancellationToken).MethodSymbol;
+        IMethodSymbol? now = speculative.GetConversion(rewritten, cancellationToken).MethodSymbol;
+
+        if (was is null || now is null)
+            return was is null && now is null;
+
+        // A conversion of a type built with a local function's type parameter is declared anew with the type.
+        return SymbolEqualityComparer.Default.Equals(was.OriginalDefinition, now.OriginalDefinition)
+            && IsSameType(was.ContainingType, now.ContainingType);
     }
 
     // The lambda, local function, accessor, or member a statement belongs to.

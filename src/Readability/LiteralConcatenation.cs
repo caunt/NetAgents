@@ -25,10 +25,11 @@ namespace NetAgents.Analyzers.Readability;
 /// An interpolated string converts where a string does not: to an interpolated string handler, alone or as an
 /// addition of nothing but interpolated strings, and to <c>IFormattable</c>. A method, a constructor, an indexer, or an
 /// operator a merged string is passed to, directly or as what a lambda returns, may then be another one, or none where
-/// the call becomes ambiguous. So the merged string must leave every expression around it converting to the same type
-/// as before and every call around it bound, together with the strings merged before it in the same anchor: the node
-/// the compiler binds again on its own around it. A merged argument of anything but a method call or a construction
-/// written out with its type is left alone.
+/// the call becomes ambiguous, and a handler type that also converts from a string takes it through the handler's own
+/// conversion instead. So the merged string must leave every expression around it converting to the same type, the
+/// same way, as before and every call around it bound, together with the strings merged before it in the same anchor:
+/// the node the compiler binds again on its own around it. A merged argument of anything but a method call or a
+/// construction written out with its type is left alone.
 /// </para>
 /// </remarks>
 internal static class LiteralConcatenation

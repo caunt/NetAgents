@@ -43,6 +43,8 @@ public sealed class InvariantInterpolationTests
         + "    private static string Choose(Func<Task<IFormattable>> make)\n    {\n        return \"formattable\";\n    }\n\n"
         + "    private static string Prefer(Func<IFormattable> make)\n    {\n        return \"formattable\";\n    }\n\n"
         + "    private static string Prefer(Func<IComparable> make)\n    {\n        return \"comparable\";\n    }\n\n"
+        + "    [System.Runtime.CompilerServices.InterpolatedStringHandler]\n    public struct Line\n    {\n        public Line(int literalLength, int formattedCount)\n        {\n        }\n\n        public void AppendLiteral(string value)\n        {\n        }\n\n        public void AppendFormatted<T>(T value)\n        {\n        }\n\n        public static implicit operator Line(string value) => default;\n    }\n\n"
+        + "    private static string Write(Line line)\n    {\n        return \"line\";\n    }\n\n"
         + "    public sealed class Bag : System.Collections.IEnumerable\n    {\n        public void Add(object item)\n        {\n        }\n\n"
         + "        public void Add(IFormattable item)\n        {\n        }\n\n"
         + "        public System.Collections.IEnumerator GetEnumerator() => throw new NotSupportedException();\n    }\n\n"
@@ -61,8 +63,8 @@ public sealed class InvariantInterpolationTests
     /// another culture, where a comment sits outside the string, where the string alone would bind its call to an
     /// interpolated string handler, where the call is an indexer key, a tuple element, or an argument of a target-typed
     /// new, which the rule never reported, and where the call's value is thrown away, as a statement, a for loop's
-    /// iterator, or the expression body of a local function or lambda that returns nothing, whether the lambda is stored,
-    /// cast, or passed to a method, async or not, since the string alone is no statement.
+    /// iterator, or the expression body of a local function or lambda that returns nothing, whether the lambda is
+    /// stored, cast, or passed to a method, async or not, since the string alone is no statement.
     /// </summary>
     /// <param name="statements">A method body that must report nothing.</param>
     [Theory]
@@ -128,15 +130,16 @@ public sealed class InvariantInterpolationTests
     }
 
     /// <summary>
-    /// Verifies nothing is reported where the string alone would convert differently from the call and so change what
-    /// a member returns, or which method, constructor, indexer, or operator it is passed to: a lambda's return, async or
-    /// not, in a member returning object, a constructor initializer, a primary constructor base, or a field initializer,
-    /// an indexer in an object initializer, a collection initializer's Add, an operator, a switch expression with an
-    /// IFormattable arm passed to a method, a conditional with an IFormattable branch, whose type the string would
-    /// change, and a call, a new, a constructor initializer, or a primary constructor base the string would make
-    /// ambiguous, also returned by a lambda, async or not, in a member or a field initializer, whichever overload is
-    /// declared first; and a call that is the expression body of a method returning nothing, where the string alone
-    /// would be no statement.
+    /// Verifies nothing is reported where the string alone would convert differently from the call and so change what a
+    /// member returns, or which method, constructor, indexer, or operator it is passed to: a lambda's return, async or
+    /// not, in a member returning object, a constructor initializer, a primary constructor base, or a field
+    /// initializer, an indexer in an object initializer, a collection initializer's Add, an operator, a switch
+    /// expression with an IFormattable arm passed to a method, a conditional with an IFormattable branch, whose type
+    /// the string would change, an argument passed as a handler that also converts from a string, which would take the
+    /// string through its own conversion, and a call, a new, a constructor initializer, or a primary constructor base
+    /// the string would make ambiguous, also returned by a lambda, async or not, in a member or a field initializer,
+    /// whichever overload is declared first; and a call that is the expression body of a method returning nothing,
+    /// where the string alone would be no statement.
     /// </summary>
     /// <param name="written">A member that must report nothing.</param>
     [Theory]
@@ -156,6 +159,7 @@ public sealed class InvariantInterpolationTests
     [InlineData("    public static object Run(string name)\n    {\n        return new Chooser(() => string.Create(CultureInfo.InvariantCulture, $\"{name}\"));\n    }")]
     [InlineData("    public sealed class Derived : Chooser\n    {\n        public Derived(string name)\n            : base(() => string.Create(CultureInfo.InvariantCulture, $\"{name}\"))\n        {\n        }\n    }")]
     [InlineData("    public sealed class Derived(string name) : Chooser(() => string.Create(CultureInfo.InvariantCulture, $\"{name}\"));")]
+    [InlineData("    public static object Run(string name)\n    {\n        return Write(string.Create(CultureInfo.InvariantCulture, $\"{name}\"));\n    }")]
     [InlineData("    public sealed class Derived : Base\n    {\n        public Derived(string name)\n            : base(() =>\n            {\n                return string.Create(CultureInfo.InvariantCulture, $\"{name}\");\n            })\n        {\n        }\n    }")]
     [InlineData("    public sealed class Derived(string name) : Base(() =>\n    {\n        return string.Create(CultureInfo.InvariantCulture, $\"{name}\");\n    });")]
     [InlineData("    private static readonly string Label = Pick(() =>\n    {\n        return string.Create(CultureInfo.InvariantCulture, $\"{Name}\");\n    });")]
@@ -267,8 +271,8 @@ public sealed class InvariantInterpolationTests
     /// with what holds it: a lambda's return or a local function's return or yield in a member returning object, and a
     /// statement in a lambda in a field initializer, a property initializer, a constructor initializer, or a primary
     /// constructor base, whose string converts as the call did; an arm of a switch expression with an IFormattable arm,
-    /// which, unlike a conditional, keeps the string's type; and that Fix All leaves a member marked as generated, which
-    /// the rule does not report, as written.
+    /// which, unlike a conditional, keeps the string's type; and that Fix All leaves a member marked as generated,
+    /// which the rule does not report, as written.
     /// </summary>
     /// <param name="written">The member as written.</param>
     /// <param name="expected">The member after the fix.</param>
