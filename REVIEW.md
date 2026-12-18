@@ -96,7 +96,7 @@ These rules are the repository owner's, not adopted from a source. Project rules
 - S2 Give findings the change introduces or worsens under requirements 2-7 a level your tool posts: P1 on a P0-P3 scale.
 - S3 Repository guidance may raise priority; it never silences a defect it does not mention.
 
-† Adapted from Trail of Bits, differential-review (https://github.com/trailofbits/skills/tree/c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5/plugins/differential-review), commit c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5. The rules marked †, and only those, are licensed CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/).
+† Adapted from Trail of Bits, differential-review by Omar Inuwa (https://github.com/trailofbits/skills/tree/c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5/plugins/differential-review), commit c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5. The rules marked †, and only those, are licensed CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/).
 
 ## Rule details
 
@@ -134,7 +134,7 @@ These rules are the repository owner's, not adopted from a source. Project rules
 ### 4. Behavioral compatibility
 
 - **R4.1** Missing versioning is a breaking change shipped without a version bump, deprecation period or migration path; on a stable API (1.0.0 or later) a breaking change is a major bump, and a 0.y.z package follows the project's declared versioning policy. If old clients will silently get wrong data or errors, that is a contract violation. Check that every breaking change is documented. Examples: an endpoint removed without a deprecation notice; a required field added to an existing response; a stored column removed without a two-phase migration; an environment variable removed that production may still set.
-- **R4.2** Ask what breaks when yesterday's caller meets today's code: renamed or removed fields and endpoints, changed response shapes, narrowed accepted inputs, altered status codes, a return type widened without updating consumers, a field switched between required and optional. Additive changes (new optional fields, new endpoints, new query parameters with defaults) extend a contract without breaking it. Internal refactors that leave the contract unchanged are not a compatibility concern. Do not flag an internal change on a guess that it reaches consumers.
+- **R4.2** Ask what breaks when yesterday's caller meets today's code: renamed fields, removed endpoints, changed response shapes, narrowed accepted inputs, altered status codes, a return type widened without updating consumers, a field switched between required and optional. Additive changes (new optional fields, new endpoints, new query parameters with defaults) extend a contract without breaking it. Internal refactors that leave the contract unchanged are not a compatibility concern. Do not flag an internal change on a guess that it reaches consumers.
 - **R4.3** Changing an interface can be fine, but only deliberately and carefully. Every observable behavior of an interface will be depended on by somebody, documented or not: flag a value that silently changes meaning, a default that changes, an ordering that shifts unannounced.
 
 ### 5. Regression risks

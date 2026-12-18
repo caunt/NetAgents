@@ -45,7 +45,7 @@ Three things in `REVIEW.md` are not from a source: the list of seven requirement
 - Commit: `c6bfe453920f579a497019f3b03e8adbf182c32d` of `getsentry/skills`, 2026-12-11
 - Licence: Apache-2.0, read from the repository's `LICENSE`. Copyright 2025 Functional Software, Inc. dba Sentry. The repository has no `NOTICE` file.
 - Taken: R6.3; with other sources R1.1, R3.5, R4.1, R6.1, E1, E2, E3, E4, E5; details of R2.1 and S1.
-- Left out: the company-specific framing, the object-relational-mapper item, the framework and query-language examples, the tone and approval guidance, and the two security-specific phases of `find-bugs` (attack surface mapping and the security checklist) with its output format.
+- Left out: the company-specific framing, the object-relational-mapper item, the framework and query-language examples, the tone guidance and the rest of the approval guidance, and the two security-specific phases of `find-bugs` (attack surface mapping and the security checklist) with the rest of its output format (the priority order, the severity scale, and the fix and reference fields).
 
 ### github/awesome-copilot, generic code review instructions
 
@@ -53,7 +53,7 @@ Three things in `REVIEW.md` are not from a source: the list of seven requirement
 - Commit: `fb98e998b20657015b60e633b6102c16ec2ff4a4` of `github/awesome-copilot`, 2026-12-16
 - Licence: MIT. Copyright GitHub, Inc.
 - Taken: with other sources R4.1, R6.2, E2, S1; a detail of R7.1.
-- Left out: the code examples, the prompting tips and customization notes written for one tool, and the clean-code, security, testing, performance and documentation checklists, which are outside the seven requirements or tied to numeric style thresholds.
+- Left out: the code examples, the prompting tips and customization notes written for one tool, and the clean-code, security, testing, performance and documentation checklists, apart from the documentation items on breaking changes, which are outside the seven requirements or tied to numeric style thresholds.
 
 ## Secondary sources
 
@@ -65,7 +65,7 @@ Used only where the primary sources leave a requirement open. The "Striking a so
 - Commit: `0ed7268f8134e81ab212c15790f437bf94a4d512` of `Pustelto/code-review-skills`, 2026-08-28
 - Licence: MIT. Copyright (c) 2026 Tomas Pustelnik
 - Taken: R1.4, R2.5, R3.3, S3; with other sources E2; details of R3.4, R5.3, R6.2, R7.1, R7.3, R7.4, E1, E4, S1.
-- Left out: the bundled static-analysis tool and every gate that depends on its output; the multi-agent orchestration, budgets and hazard classifier; output formats and flags; handling of existing review threads; severity pins tied to particular frameworks; the self-reported benchmark, which was not relied on; and the refactor-parity check of where moved user-interface elements render (lines 302 to 306 and 319), since this repository has no user interface.
+- Left out: the bundled static-analysis tool and every gate that depends on its output; the multi-agent orchestration, budgets and hazard classifier; output formats and flags, apart from proposing the concrete alternative inline; handling of existing review threads; severity pins tied to particular frameworks; the self-reported benchmark, which was not relied on; and the refactor-parity check of where moved user-interface elements render (lines 302 to 306 and 319), since this repository has no user interface.
 
 ### EveryInc, `compound-engineering-plugin` reviewer personas
 
@@ -101,7 +101,7 @@ Used only where the primary sources leave a requirement open. The "Striking a so
 
 - File: [pstack/skills/blast-radius/SKILL.md](https://github.com/cursor/plugins/blob/65f7ce609b20660d4aee5dd5bd748df433459a0c/pstack/skills/blast-radius/SKILL.md)
 - Commit: `65f7ce609b20660d4aee5dd5bd748df433459a0c` of `cursor/plugins`, 2026-12-16
-- Licence: MIT, for the `pstack` directory that holds the file (`pstack/LICENSE` and `pstack/plugin.json`). Copyright (c) 2026 Lauren Tan. The repository root carries no licence.
+- Licence: MIT, for the `pstack` directory that holds the file (`pstack/LICENSE` and `pstack/plugin.json`). Copyright (c) 2026 Lauren Tan. The repository root has no licence file; its README states MIT.
 - Taken: R3.4, E6; a detail of E5.
 - Left out: the references to particular user-interface frameworks and their scheduling, the companion skills it names, and the step that asks several models the same question.
 
@@ -111,7 +111,7 @@ Used only where the primary sources leave a requirement open. The "Striking a so
 - Commit: `35875e6383061cc83bccace1884c7dbce1262700` of `mgreiler/code-review-checklist`, 2026-07-29
 - Licence: MIT. Copyright (c) 2020 Michaela Greiler
 - Taken: with other sources R3.5; details of R6.2, R7.1, R7.3.
-- Left out: the rest of the checklist (logging, security, performance, usability, ethics, readability), which is outside the seven requirements or covered by a primary source.
+- Left out: the rest of the checklist (logging, security, performance, usability, ethics, and readability apart from where the code is located), which is outside the seven requirements or covered by a primary source.
 
 ### Google, eng-practices
 
@@ -157,7 +157,7 @@ The rules are marked † in `REVIEW.md` and in the copy of its rule list in `AGE
 
 ### Attribution
 
-"Differential Review" by [Trail of Bits](https://www.trailofbits.com/), from [`plugins/differential-review`](https://github.com/trailofbits/skills/tree/c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5/plugins/differential-review) of `trailofbits/skills` at commit `c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5`, licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The marked rules are adaptations of it and are licensed CC BY-SA 4.0. Trail of Bits does not endorse this adaptation.
+"Differential Review" by Omar Inuwa, [Trail of Bits](https://www.trailofbits.com/), from [`plugins/differential-review`](https://github.com/trailofbits/skills/tree/c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5/plugins/differential-review) of `trailofbits/skills` at commit `c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5`, licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The marked rules are adaptations of it and are licensed CC BY-SA 4.0. Trail of Bits does not endorse this adaptation.
 
 ### Changes made
 
@@ -195,7 +195,7 @@ The Sentry skills (Copyright 2025 Functional Software, Inc. dba Sentry) and the 
 
 ### Creative Commons
 
-- "Differential Review" by [Trail of Bits](https://www.trailofbits.com/), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), modified. The full attribution and the list of changes are under [The share-alike source](#the-share-alike-source).
+- "Differential Review" by Omar Inuwa, [Trail of Bits](https://www.trailofbits.com/), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), modified. The full attribution and the list of changes are under [The share-alike source](#the-share-alike-source).
 - "Google Engineering Practices Documentation" by Google, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), modified: a few sentences were reworded and shortened.
 - "Code With Engineering Playbook" by Microsoft Corporation, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), modified: a few sentences were reworded and shortened.
 
@@ -208,6 +208,8 @@ The Sentry skills (Copyright 2025 Functional Software, Inc. dba Sentry) and the 
 > Permission to use, copy, modify, and distribute this software for any purpose with or without fee is hereby granted, provided that the above copyright notice and this permission notice appear in all copies.
 >
 > THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF THIRD PARTY RIGHTS. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+>
+> Except as contained in this notice, the name of a copyright holder shall not be used in advertising or otherwise to promote the sale, use or other dealings in this Software without prior written authorization of the copyright holder.
 
 ## Review tool facts
 

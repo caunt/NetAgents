@@ -10,6 +10,8 @@ Before you push a change, have a fresh session or sub-agent that has not seen yo
 - Match Gitmoji to intent: ✨ feat, 🐛 fix, ♻️ refactor, 📝 docs, ✅ test, 📦 build, 👷 ci, 🔧 chore.
 - Mark breaking changes with `!` and a `BREAKING CHANGE:` footer.
 
+# Code review
+
 ## Code Review Rules
 
 Apply every rule to every change you review. Full text and sources: `REVIEW.md`.
@@ -90,4 +92,4 @@ These rules are the repository owner's, not adopted from a source. Project rules
 - S2 Give findings the change introduces or worsens under requirements 2-7 a level your tool posts: P1 on a P0-P3 scale.
 - S3 Repository guidance may raise priority; it never silences a defect it does not mention.
 
-† Adapted from Trail of Bits, differential-review (https://github.com/trailofbits/skills/tree/c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5/plugins/differential-review), commit c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5. The rules marked †, and only those, are licensed CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/).
+† Adapted from Trail of Bits, differential-review by Omar Inuwa (https://github.com/trailofbits/skills/tree/c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5/plugins/differential-review), commit c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5. The rules marked †, and only those, are licensed CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/).
