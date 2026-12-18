@@ -15,7 +15,8 @@ namespace NetAgents.Analyzers.Readability;
 /// </summary>
 /// <remarks>
 /// The compiler binds only some nodes again on their own, the anchors: a statement, an expression body, a constructor
-/// initializer, a primary constructor base, and an initializer. A rewrite is checked by binding its anchor rewritten.
+/// initializer, a primary constructor base, an initializer, a parameter's default value among them, and an attribute.
+/// A rewrite is checked by binding its anchor rewritten.
 /// </remarks>
 internal static class SpeculativeBinding
 {
@@ -90,6 +91,7 @@ internal static class SpeculativeBinding
             PrimaryConstructorBaseTypeSyntax baseType => model.TryGetSpeculativeSemanticModel(position,
                 baseType,
                 out speculative),
+            AttributeSyntax attribute => model.TryGetSpeculativeSemanticModel(position, attribute, out speculative),
             _ => false,
         };
 
@@ -182,7 +184,8 @@ internal static class SpeculativeBinding
     // expression body of a local function, is bound with the whole local function.
     private static SyntaxNode? FindNearestAnchor(SyntaxNode node)
     {
-        SyntaxNode? anchor = FindAnchor(node);
+        // An attribute of a type or a member stands in no statement or initializer, so it is bound on its own.
+        SyntaxNode? anchor = FindAnchor(node) ?? node.Ancestors().OfType<AttributeSyntax>().FirstOrDefault();
 
         while (anchor is ReturnStatementSyntax)
         {

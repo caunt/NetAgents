@@ -2,7 +2,6 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
-using Microsoft.CodeAnalysis.Text;
 
 using NetAgents.Analyzers.Diagnostics;
 
@@ -14,7 +13,8 @@ namespace NetAgents.Analyzers.Readability;
 /// <remarks>
 /// <c>$"{description}{Environment.NewLine}" + $"Usage: {usage}"</c> is one piece of text split in two; the fix writes
 /// <c>$"{description}{Environment.NewLine}Usage: {usage}"</c>. Pieces split over lines are left as their author laid
-/// them out.
+/// them out. The merges of one anchor, the node around them that the compiler binds again on its own with their
+/// meaning, are checked together, once per compilation.
 /// </remarks>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class LiteralConcatenationAnalyzer() : PolicyAnalyzer(Rule)
@@ -35,15 +35,19 @@ public sealed class LiteralConcatenationAnalyzer() : PolicyAnalyzer(Rule)
     /// <inheritdoc />
     protected override void RegisterAnalysisActions(AnalysisContext context)
     {
-        context.RegisterSyntaxNodeAction(AnalyzeAddition, SyntaxKind.AddExpression);
+        context.RegisterCompilationStartAction(static start =>
+        {
+            SpeculativeBinding.Checks<BinaryExpressionSyntax> checks = LiteralConcatenation.CreateChecks();
+
+            start.RegisterSyntaxNodeAction(analysis => AnalyzeAddition(analysis, checks), SyntaxKind.AddExpression);
+        });
     }
 
-    private static void AnalyzeAddition(SyntaxNodeAnalysisContext context)
+    private static void AnalyzeAddition(SyntaxNodeAnalysisContext context, SpeculativeBinding.Checks<BinaryExpressionSyntax> checks)
     {
         BinaryExpressionSyntax addition = (BinaryExpressionSyntax)context.Node;
-        SourceText text = addition.SyntaxTree.GetText(context.CancellationToken);
 
-        if (LiteralConcatenation.GetMerged(addition, context.SemanticModel, text, context.CancellationToken) is not null)
+        if (LiteralConcatenation.GetMerged(addition, context.SemanticModel, checks, context.CancellationToken) is not null)
             context.ReportDiagnostic(Diagnostic.Create(Rule, addition.GetLocation()));
     }
 }

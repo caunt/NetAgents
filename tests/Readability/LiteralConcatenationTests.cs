@@ -1,5 +1,7 @@
 using System.Text.RegularExpressions;
 
+using Microsoft.CodeAnalysis;
+
 using NetAgents.Analyzers.Readability;
 using NetAgents.Analyzers.Tests.Infrastructure;
 
@@ -12,6 +14,26 @@ public sealed class LiteralConcatenationTests
 {
     private const string Method = "public static class ExampleType\n{\n    public static string Run(string name, int count)\n    {\nBODY\n    }\n\n"
         + "    private static string Print(string value)\n    {\n        return value;\n    }\n}\n";
+
+    private const string Type = "using System;\nusing System.Diagnostics;\nusing System.Threading.Tasks;\n\n"
+        + "public static class ExampleType\n{\n    private static readonly string Name = \"example\";\n\nMEMBER\n\n"
+        + "    private static string Print(string value)\n    {\n        return value;\n    }\n\n"
+        + "    private static string Pick(object value)\n    {\n        return \"object\";\n    }\n\n"
+        + "    private static string Pick(IFormattable value)\n    {\n        return \"formattable\";\n    }\n\n"
+        + "    private static string Pick(Func<object> make)\n    {\n        return \"object\";\n    }\n\n"
+        + "    private static string Pick(Func<IFormattable> make)\n    {\n        return \"formattable\";\n    }\n\n"
+        + "    private static string Pick(Func<object> make, int count)\n    {\n        return \"object\";\n    }\n\n"
+        + "    private static string Pick(Func<IFormattable> make, long count)\n    {\n        return \"formattable\";\n    }\n\n"
+        + "    private static string Pick(Func<Task<object>> make)\n    {\n        return \"object\";\n    }\n\n"
+        + "    private static string Pick(Func<Task<IFormattable>> make)\n    {\n        return \"formattable\";\n    }\n\n"
+        + "    public sealed class Bag : System.Collections.IEnumerable\n    {\n        public void Add(object item)\n        {\n        }\n\n"
+        + "        public void Add(IFormattable item)\n        {\n        }\n\n"
+        + "        public System.Collections.IEnumerator GetEnumerator() => throw new NotSupportedException();\n    }\n\n"
+        + "    public class Base\n    {\n        public Base(Func<object> make)\n        {\n        }\n\n"
+        + "        public Base(Func<IFormattable> make)\n        {\n        }\n    }\n\n"
+        + "    public readonly record struct Route(string Kind)\n    {\n"
+        + "        public static Route operator /(Route left, object right) => new(\"object\");\n\n"
+        + "        public static Route operator /(Route left, IFormattable right) => new(\"formattable\");\n    }\n}\n";
 
     /// <summary>
     /// Verifies pieces stay as written when one is not a plain string, they are split over lines or separated by a
@@ -31,6 +53,71 @@ public sealed class LiteralConcatenationTests
     }
 
     /// <summary>
+    /// Verifies nothing is reported where the merged string would convert differently from the pieces and so change
+    /// what a member returns, or which method, constructor, or operator it is passed to: a lambda's return, async or
+    /// not, in a member returning object, a field initializer, or a constructor initializer, a conditional with an
+    /// IFormattable branch, whose type the string would change, a switch expression with an IFormattable arm passed to
+    /// a method, an addition of interpolated strings and an argument passed to a method taking an interpolated string
+    /// handler, a collection initializer's Add, an operator, and a call the string would make ambiguous; and a merge
+    /// passed as an argument to anything but a method call or a new that names its type, which the rule never reported:
+    /// an indexer key, a target-typed new, a constructor initializer, an attribute, or a tuple.
+    /// </summary>
+    /// <param name="written">A member that must report nothing.</param>
+    [Theory]
+    [InlineData("    public static object Run(string name)\n    {\n        return Pick(() => $\"{name}\" + \"!\");\n    }")]
+    [InlineData("    public static object Run(string name)\n    {\n        return Pick(() =>\n        {\n            return $\"{name}\" + \"!\";\n        });\n    }")]
+    [InlineData("    public static object Run(string name)\n    {\n        return Pick(async () =>\n        {\n            await Task.Yield();\n\n            return $\"{name}\" + \"!\";\n        });\n    }")]
+    [InlineData("    public static object Run(string name, bool ready)\n    {\n        object value = ready ? $\"{name}\" + \"!\" : (IFormattable)1.5;\n\n        return value;\n    }")]
+    [InlineData("    public static object Run(string name, bool ready)\n    {\n        return Pick(ready ? $\"{name}\" + \"!\" : (IFormattable)1.5);\n    }")]
+    [InlineData("    public static object Run(string name, bool ready)\n    {\n        return Pick(ready switch { true => $\"{name}\" + \"!\", false => (IFormattable)1.5 });\n    }")]
+    [InlineData("    public static object Run(string name, bool ready, DayOfWeek day)\n    {\n        Debug.Assert(ready, ($\"{name}\" + \"!\") + $\"{day}\");\n\n        return name;\n    }")]
+    [InlineData("    public static object Run(string name, bool ready)\n    {\n        Debug.Assert(ready, $\"{name}\" + \"!\");\n\n        return name;\n    }")]
+    [InlineData("    public static object Run(string name)\n    {\n        return new Bag { $\"{name}\" + \"!\" };\n    }")]
+    [InlineData("    public static object Run(string name)\n    {\n        return new Route(\"root\") / ($\"{name}\" + \"!\");\n    }")]
+    [InlineData("    private static readonly string Label = Pick(() => $\"{Name}\" + \"!\");")]
+    [InlineData("    public sealed class Derived : Base\n    {\n        public Derived(string name)\n            : base(() => $\"{name}\" + \"!\")\n        {\n        }\n    }")]
+    [InlineData("    public static object Run(string name)\n    {\n        return Pick(() => $\"{name}\" + \"!\", 1);\n    }")]
+    [InlineData("    public static object Run(string name, int count)\n    {\n        System.Collections.Generic.Dictionary<string, int> counts = new();\n\n        counts[$\"{name}\" + \"!\"] = count;\n\n        return counts;\n    }")]
+    [InlineData("    public static object Run(string name)\n    {\n        System.Text.StringBuilder builder = new($\"{name}\" + \"!\");\n\n        return builder;\n    }")]
+    [InlineData("    public class Named\n    {\n        public Named(string name)\n        {\n        }\n    }\n\n    public sealed class Derived : Named\n    {\n        public Derived(string name)\n            : base($\"{name}\" + \"!\")\n        {\n        }\n    }")]
+    [InlineData("    private const string Prefix = \"old\";\n\n    [Obsolete($\"{Prefix}\" + \"!\")]\n    public static void Run()\n    {\n    }")]
+    [InlineData("    public static object Run(string name, int count)\n    {\n        (string, int) pair = ($\"{name}\" + \"!\", count);\n\n        return pair;\n    }")]
+    public async Task KeepsWhatTheStringWouldConvertTo(string written)
+    {
+        string source = Type.Replace(oldValue: "MEMBER", written, StringComparison.Ordinal);
+
+        Assert.Empty(await AnalyzerTestHarness.Analyze(new LiteralConcatenationAnalyzer(), source));
+    }
+
+    /// <summary>
+    /// Verifies a merge beside a merge with another in one of its holes is reported too, since it is checked with the
+    /// outer merge and not with the one inside it.
+    /// </summary>
+    [Fact]
+    public async Task ReportsAMergeBesideOneInsideAnother()
+    {
+        string written = Wrap(statements: "return Print($\"{$\"{name}\" + \"a\"}\" + \"!\") + Print($\"{count}\" + \"?\");");
+
+        Diagnostic[] reported = await AnalyzerTestHarness.Analyze(new LiteralConcatenationAnalyzer(), written);
+
+        Assert.Equal(expected: 3, reported.Length);
+    }
+
+    /// <summary>
+    /// Verifies a merge and the merge in one of its holes are both reported, since the hole takes a string from either
+    /// and so neither changes what stands around the other.
+    /// </summary>
+    [Fact]
+    public async Task ReportsAMergeInsideAnother()
+    {
+        string written = Wrap(statements: "return $\"{$\"{name}\" + \"a\"}\" + \"!\";");
+
+        Diagnostic[] reported = await AnalyzerTestHarness.Analyze(new LiteralConcatenationAnalyzer(), written);
+
+        Assert.Equal(expected: 2, reported.Length);
+    }
+
+    /// <summary>
     /// Verifies literals and interpolated strings merge with their escapes and holes as written, braces from a literal
     /// doubled inside an interpolated string, every piece of a longer run, an argument, and the leading pieces of an
     /// addition that goes on with another operand.
@@ -44,9 +131,43 @@ public sealed class LiteralConcatenationTests
     [InlineData("return \"a\" + \"b\" + \"c\";", "return \"abc\";")]
     [InlineData("return Print($\"{name}\" + $\" and {count}\");", "return Print($\"{name} and {count}\");")]
     [InlineData("return \"count: \" + \"total \" + count;", "return \"count: total \" + count;")]
+    [InlineData("return $\"{name}\" + \"!\";", "return $\"{name}!\";")]
     public async Task WritesPiecesAsOneString(string written, string expected)
     {
         Assert.Equal(Wrap(expected), await CodeFixTestHarness.FixLiteralConcatenations(Wrap(written), fixAll: true));
+    }
+
+    /// <summary>
+    /// Verifies interpolated strings still merge where nothing around them converts differently: passed to a method
+    /// with one overload inside a lambda passed to an overloaded one, returned by a lambda whose delegate type is
+    /// written out, in a lambda in a field initializer, in an attribute argument, and in a parameter's default value,
+    /// of a method or a record; and that of two merges that change a binding only together, the first is made and the
+    /// second is left alone.
+    /// </summary>
+    /// <param name="written">The member as written.</param>
+    /// <param name="expected">The member after the fix.</param>
+    [Theory]
+    [InlineData("    public static object Run(string name)\n    {\n        return Pick(() => Print($\"{name}\" + \"!\"));\n    }",
+        "    public static object Run(string name)\n    {\n        return Pick(() => Print($\"{name}!\"));\n    }")]
+    [InlineData("    public static object Run(string name)\n    {\n        Func<string> make = () => $\"{name}\" + \"!\";\n\n        return make();\n    }",
+        "    public static object Run(string name)\n    {\n        Func<string> make = () => $\"{name}!\";\n\n        return make();\n    }")]
+    [InlineData("    private static readonly Func<string> Make = () => $\"{Name}\" + \"!\";",
+        "    private static readonly Func<string> Make = () => $\"{Name}!\";")]
+    [InlineData("    public static object Run(string name, bool ready, DayOfWeek day)\n    {\n        Debug.Assert(ready, ($\"{name}\" + \"!\") + ($\"{day}\" + \"?\"));\n\n        return name;\n    }",
+        "    public static object Run(string name, bool ready, DayOfWeek day)\n    {\n        Debug.Assert(ready, ($\"{name}!\") + ($\"{day}\" + \"?\"));\n\n        return name;\n    }")]
+    [InlineData("    private const string Prefix = \"old\";\n\n    [Obsolete($\"{Prefix}\" + \" is gone, use \" + nameof(Prefix))]\n    public static void Run()\n    {\n    }",
+        "    private const string Prefix = \"old\";\n\n    [Obsolete($\"{Prefix} is gone, use \" + nameof(Prefix))]\n    public static void Run()\n    {\n    }")]
+    [InlineData("    private const string Prefix = \"old\";\n\n    public static string Describe(string text = $\"{Prefix}\" + \"!\") => text;",
+        "    private const string Prefix = \"old\";\n\n    public static string Describe(string text = $\"{Prefix}!\") => text;")]
+    [InlineData("    private const string Prefix = \"old\";\n\n    public sealed record Item(string Text = $\"{Prefix}\" + \"!\");",
+        "    private const string Prefix = \"old\";\n\n    public sealed record Item(string Text = $\"{Prefix}!\");")]
+    public async Task WritesPiecesAsOneStringInAMember(string written, string expected)
+    {
+        string source = Type.Replace(oldValue: "MEMBER", written, StringComparison.Ordinal);
+
+        string rewritten = await CodeFixTestHarness.FixLiteralConcatenations(source, fixAll: true);
+
+        Assert.Equal(Type.Replace(oldValue: "MEMBER", expected, StringComparison.Ordinal), rewritten);
     }
 
     private static string Wrap(string statements)

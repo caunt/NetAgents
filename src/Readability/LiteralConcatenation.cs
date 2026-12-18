@@ -22,32 +22,36 @@ namespace NetAgents.Analyzers.Readability;
 /// escape such as <c>\x1</c> never runs into the text after it.
 /// </para>
 /// <para>
-/// An argument may bind differently once it is one interpolated string, since a method can take an interpolated
-/// string handler, so a merged interpolated argument must leave the call bound to the same method.
+/// An interpolated string converts where a string does not: to an interpolated string handler, alone or as an
+/// addition of nothing but interpolated strings, and to <c>IFormattable</c>. A method, a constructor, an indexer, or an
+/// operator a merged string is passed to, directly or as what a lambda returns, may then be another one. So the merged
+/// string must leave every expression around it converting to the same type as before, together with the strings
+/// merged before it in the same anchor: the node the compiler binds again on its own around it. A merged argument of
+/// anything but a method call or a construction written out with its type is left alone.
 /// </para>
 /// </remarks>
 internal static class LiteralConcatenation
 {
     public const string RuleIdentifier = "NETAGENTS0050";
 
+    // The merges the rule makes, those of one anchor checked together, once per compilation.
+    public static SpeculativeBinding.Checks<BinaryExpressionSyntax> CreateChecks()
+    {
+        return new(GetInterpolatedMerge);
+    }
+
     // The one string the run of pieces ending at this addition becomes, or nothing when it is no such run or the merge
     // could change what the code does.
-    public static ExpressionSyntax? GetMerged(BinaryExpressionSyntax top, SemanticModel model, SourceText text, CancellationToken cancellationToken)
+    public static ExpressionSyntax? GetMerged(BinaryExpressionSyntax top,
+        SemanticModel model,
+        SpeculativeBinding.Checks<BinaryExpressionSyntax> checks,
+        CancellationToken cancellationToken)
     {
-        if (!top.IsKind(SyntaxKind.AddExpression) || ContinuesRun(top))
-            return null;
-
-        List<ExpressionSyntax>? pieces = GetPieces(top);
-
-        if (pieces is null || !IsOnOneLine(top, text))
-            return null;
-
-        bool interpolated = pieces.Exists(static piece => piece is InterpolatedStringExpressionSyntax);
-        ExpressionSyntax? merged = interpolated ? MergeInterpolated(pieces) : MergeLiterals(pieces);
-
-        return merged is null || (interpolated && !SpeculativeBinding.KeepsBinding(top, merged, model, cancellationToken))
-            ? null
-            : merged.WithTriviaFrom(top);
+        // Literals merge into a literal, which converts as they did; an interpolated string can convert further, so
+        // it is made once and checked with the other merges of its anchor.
+        return HasInterpolatedPiece(top)
+            ? checks.GetRewrite(top, model, cancellationToken)
+            : Merge(top, model, cancellationToken);
     }
 
     // A longer run continues through the addition this one is the left side of.
@@ -57,6 +61,12 @@ internal static class LiteralConcatenation
             && parent.IsKind(SyntaxKind.AddExpression)
             && parent.Left == top
             && IsPiece(parent.Right);
+    }
+
+    // The interpolated string a run merges into, whatever stands around it.
+    private static InterpolatedStringExpressionSyntax? GetInterpolatedMerge(BinaryExpressionSyntax top, SemanticModel model, CancellationToken cancellationToken)
+    {
+        return Merge(top, model, cancellationToken) as InterpolatedStringExpressionSyntax;
     }
 
     // The pieces from left to right, when every operand of the run is one.
@@ -137,6 +147,17 @@ internal static class LiteralConcatenation
         return written.Substring(startIndex: 2, written.Length - 3);
     }
 
+    // Whether this addition ends a run of pieces with an interpolated string among them, told from the syntax alone.
+    private static bool HasInterpolatedPiece(BinaryExpressionSyntax top)
+    {
+        if (!top.IsKind(SyntaxKind.AddExpression) || ContinuesRun(top))
+            return false;
+
+        List<ExpressionSyntax>? pieces = GetPieces(top);
+
+        return pieces is not null && pieces.Exists(static piece => piece is InterpolatedStringExpressionSyntax);
+    }
+
     private static bool IsOnOneLine(BinaryExpressionSyntax top, SourceText text)
     {
         if (text.Lines.GetLineFromPosition(top.SpanStart).LineNumber != text.Lines.GetLineFromPosition(top.Span.End).LineNumber)
@@ -164,6 +185,26 @@ internal static class LiteralConcatenation
                 .IsKind(SyntaxKind.InterpolatedStringStartToken),
             _ => false,
         };
+    }
+
+    // The one string a run merges into, an interpolated one only where a call it is passed to keeps its method; whether
+    // every expression around it converts as before is checked with the other merges of its anchor.
+    private static ExpressionSyntax? Merge(BinaryExpressionSyntax top, SemanticModel model, CancellationToken cancellationToken)
+    {
+        if (!top.IsKind(SyntaxKind.AddExpression) || ContinuesRun(top))
+            return null;
+
+        List<ExpressionSyntax>? pieces = GetPieces(top);
+
+        if (pieces is null || !IsOnOneLine(top, top.SyntaxTree.GetText(cancellationToken)))
+            return null;
+
+        bool interpolated = pieces.Exists(static piece => piece is InterpolatedStringExpressionSyntax);
+        ExpressionSyntax? merged = interpolated ? MergeInterpolated(pieces) : MergeLiterals(pieces);
+
+        return merged is null || (interpolated && !SpeculativeBinding.KeepsBinding(top, merged, model, cancellationToken))
+            ? null
+            : merged.WithTriviaFrom(top);
     }
 
     private static ExpressionSyntax? MergeInterpolated(List<ExpressionSyntax> pieces)
