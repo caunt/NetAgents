@@ -48,8 +48,9 @@ public sealed class InvariantInterpolationTests
 
     /// <summary>
     /// Verifies the call stays where a hole holds a number, a date, or a value of unknown type, where the provider is
-    /// another culture, where a comment sits outside the string, and where the string alone would bind its call to an
-    /// interpolated string handler.
+    /// another culture, where a comment sits outside the string, where the string alone would bind its call to an
+    /// interpolated string handler, and where the call is an indexer key, a tuple element, or an argument of a
+    /// target-typed new, which the rule never reported.
     /// </summary>
     /// <param name="statements">A method body that must report nothing.</param>
     [Theory]
@@ -60,6 +61,9 @@ public sealed class InvariantInterpolationTests
     [InlineData("return string.Create(CultureInfo.CurrentCulture, $\"{name} is ready\");")]
     [InlineData("return string.Create(CultureInfo.InvariantCulture, /* fixed */ $\"{name} is ready\");")]
     [InlineData("Debug.Assert(ready, string.Create(CultureInfo.InvariantCulture, $\"{name} is ready\"));\n\nreturn name;")]
+    [InlineData("System.Collections.Generic.Dictionary<string, int> counts = new();\n\ncounts[string.Create(CultureInfo.InvariantCulture, $\"{name}\")] = count;\n\nreturn name;")]
+    [InlineData("var (text, other) = (string.Create(CultureInfo.InvariantCulture, $\"{name} is ready\"), count);\n\nreturn text;")]
+    [InlineData("System.Text.StringBuilder builder = new(string.Create(CultureInfo.InvariantCulture, $\"{name}\"));\n\nreturn builder.ToString();")]
     public async Task KeepsCallsThatCanChangeTheText(string statements)
     {
         Assert.Empty(await AnalyzerTestHarness.Analyze(new InvariantInterpolationAnalyzer(), Wrap(statements)));
@@ -71,7 +75,7 @@ public sealed class InvariantInterpolationTests
     /// addition of interpolated strings, with or without parentheses, passed to one method or another; where two calls
     /// are safe to unwrap one at a time but not together; in a branch of a conditional or switch expression; and where
     /// the string, as an argument or returned by a lambda passed to a method or a constructor, would convert to
-    /// IFormattable.
+    /// IFormattable, in a generic local function too.
     /// </summary>
     /// <param name="statements">A method body calling a method with an overload a string cannot bind to.</param>
     [Theory]
@@ -90,6 +94,7 @@ public sealed class InvariantInterpolationTests
     [InlineData("return Pick(() =>\n{\n    if (ready)\n        return string.Create(CultureInfo.InvariantCulture, $\"{name}\");\n\n    return name;\n});")]
     [InlineData("return Pick(() => Print(string.Create(CultureInfo.InvariantCulture, $\"{name}\")));")]
     [InlineData("return new Box(() => string.Create(CultureInfo.InvariantCulture, $\"{name}\")).ToString();")]
+    [InlineData("string Make<T>(T value) => Pick(() => string.Create(CultureInfo.InvariantCulture, $\"{name}\"));\n\nreturn Make(count);")]
     public async Task KeepsTheMethodsAroundItBound(string statements)
     {
         string written = Wrap(statements);
@@ -149,7 +154,7 @@ public sealed class InvariantInterpolationTests
     /// Verifies the string is written alone when its holes hold strings, enumerations, nullable ones included, a bool,
     /// a char, or a Guid, with format clauses kept, whether the call is a value, an argument, split over lines, or
     /// names its arguments; where it is joined to a literal, joined to an interpolated string that no handler overload
-    /// can take, returned by a lambda or a local function, passed to a local function, or a branch of a conditional or
+    /// can take, returned by a lambda or a local function, generic or not, passed to a local function, or a branch of a conditional or
     /// switch expression, none of which changes what a call around it binds to; that of two calls safe to unwrap only
     /// one at a time, whether in one statement or returned by one lambda, the first is unwrapped; and that a call inside
     /// another's string is unwrapped too, after it.
@@ -194,6 +199,10 @@ public sealed class InvariantInterpolationTests
         "string Shout(string text) => text;\n\nreturn Shout($\"{name} is \" + $\"{day}\");")]
     [InlineData("object Make() => string.Create(CultureInfo.InvariantCulture, $\"{name} is ready\");\n\nreturn (string)Make();",
         "object Make() => $\"{name} is ready\";\n\nreturn (string)Make();")]
+    [InlineData("Tuple<T, string> Pair<T>(T value) => Tuple.Create(value, string.Create(CultureInfo.InvariantCulture, $\"{name} is ready\"));\n\nreturn Pair(count).Item2;",
+        "Tuple<T, string> Pair<T>(T value) => Tuple.Create(value, $\"{name} is ready\");\n\nreturn Pair(count).Item2;")]
+    [InlineData("Tuple<T, string> Pair<T>(T value)\n{\n    return Tuple.Create(value, string.Create(CultureInfo.InvariantCulture, $\"{name} is ready\"));\n}\n\nreturn Pair(count).Item2;",
+        "Tuple<T, string> Pair<T>(T value)\n{\n    return Tuple.Create(value, $\"{name} is ready\");\n}\n\nreturn Pair(count).Item2;")]
     [InlineData("Func<string> make = () =>\n{\n    return string.Create(CultureInfo.InvariantCulture, $\"{name} is ready\");\n};\n\nreturn make();",
         "Func<string> make = () =>\n{\n    return $\"{name} is ready\";\n};\n\nreturn make();")]
     [InlineData("Func<string> make = () =>\n{\n    string Shout(string text) => text;\n\n    return Shout(string.Create(CultureInfo.InvariantCulture, $\"{name}\"));\n};\n\nreturn make();",

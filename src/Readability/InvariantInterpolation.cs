@@ -25,9 +25,9 @@ namespace NetAgents.Analyzers.Readability;
 /// An interpolated string converts where a string does not: to an interpolated string handler, alone or as an
 /// addition of nothing but interpolated strings, and to <c>IFormattable</c>. A method, a constructor, an indexer, or an
 /// operator it is passed to, directly or as what a lambda returns, may then be another one. So the string must leave
-/// every expression around it converting as before, together with the strings unwrapped before it in the same anchor:
-/// the node the compiler binds again on its own around the call. A call holding a comment outside the string is left
-/// alone, because the comment would be lost.
+/// every expression around it converting to the same type as before, together with the strings unwrapped before it in
+/// the same anchor: the node the compiler binds again on its own around the call. A call holding a comment outside the
+/// string is left alone, because the comment would be lost.
 /// </para>
 /// </remarks>
 internal static class InvariantInterpolation
@@ -90,9 +90,8 @@ internal static class InvariantInterpolation
 
         TypeInfo before = model.GetTypeInfo(written, cancellationToken);
         TypeInfo after = speculative.GetTypeInfo(rewritten, cancellationToken);
-        bool typed = SymbolEqualityComparer.Default.Equals(before.Type, after.Type);
 
-        return typed && SymbolEqualityComparer.Default.Equals(before.ConvertedType, after.ConvertedType);
+        return IsSameType(before.Type, after.Type) && IsSameType(before.ConvertedType, after.ConvertedType);
     }
 
     // The lambda, local function, accessor, or member a statement belongs to.
@@ -220,6 +219,50 @@ internal static class InvariantInterpolation
     private static bool IsNamedCreate(ExpressionSyntax expression)
     {
         return expression is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Create" };
+    }
+
+    // A constructed type is the same when it is built from the same definition with the same type arguments, its own and
+    // those of the types it is nested in.
+    private static bool IsSameConstruction(INamedTypeSymbol written, INamedTypeSymbol rebound)
+    {
+        if (!SymbolEqualityComparer.Default.Equals(written.OriginalDefinition, rebound.OriginalDefinition))
+            return false;
+
+        for (int index = 0; index < written.TypeArguments.Length; index++)
+        {
+            if (!IsSameType(written.TypeArguments[index], rebound.TypeArguments[index]))
+                return false;
+        }
+
+        return IsSameType(written.ContainingType, rebound.ContainingType);
+    }
+
+    // Whether a type bound again is the type it was. Binding a local function again declares it anew, with type
+    // parameters of its own, so a type parameter of a local function stands for the one of the same name and position
+    // in the local function of the same name, wherever it appears in a type.
+    private static bool IsSameType(ITypeSymbol? written, ITypeSymbol? rebound)
+    {
+        if (SymbolEqualityComparer.Default.Equals(written, rebound))
+            return true;
+
+        if (written is ITypeParameterSymbol { DeclaringMethod: { MethodKind: MethodKind.LocalFunction } function } parameter)
+        {
+            return rebound is ITypeParameterSymbol { DeclaringMethod: { MethodKind: MethodKind.LocalFunction } redeclared } other
+                && parameter.Ordinal == other.Ordinal
+                && string.Equals(parameter.Name, other.Name, StringComparison.Ordinal)
+                && string.Equals(function.Name, redeclared.Name, StringComparison.Ordinal);
+        }
+
+        if (written is IArrayTypeSymbol array)
+        {
+            return rebound is IArrayTypeSymbol other
+                && array.Rank == other.Rank
+                && IsSameType(array.ElementType, other.ElementType);
+        }
+
+        return written is INamedTypeSymbol { IsGenericType: true } named
+            && rebound is INamedTypeSymbol { IsGenericType: true } constructed
+            && IsSameConstruction(named, constructed);
     }
 
     // The interpolated string among the call's two arguments, in the call's place and carrying the marker.
