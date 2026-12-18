@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CodeFixes;
 using Microsoft.CodeAnalysis.Text;
 
 using NetAgents.Analyzers.CodeFixes.Readability;
@@ -131,6 +132,17 @@ public sealed class LiteralConcatenationTests
         string source = Type.Replace(oldValue: "MEMBER", written, StringComparison.Ordinal);
 
         Assert.Empty(await AnalyzerTestHarness.Analyze(new LiteralConcatenationAnalyzer(), source));
+    }
+
+    /// <summary>
+    /// Verifies Fix All is offered in a document, a project, a solution, and the member or the type around a merge.
+    /// </summary>
+    [Fact]
+    public void OffersFixAllInEveryScope()
+    {
+        FixAllScope[] expected = [FixAllScope.Document, FixAllScope.Project, FixAllScope.Solution, FixAllScope.ContainingMember, FixAllScope.ContainingType];
+
+        Assert.Equal(expected, new LiteralConcatenationCodeFixProvider().GetFixAllProvider().GetSupportedFixAllScopes());
     }
 
     /// <summary>

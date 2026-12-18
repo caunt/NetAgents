@@ -37,8 +37,9 @@ public sealed class LiteralConcatenationCodeFixProvider : CodeFixProvider
     public override FixAllProvider GetFixAllProvider()
     {
         return FixAllProvider.Create(static async (context, document, diagnostics) => await MergeAll(document,
-            diagnostics,
-            context.CancellationToken).ConfigureAwait(continueOnCapturedContext: false));
+                diagnostics,
+                context.CancellationToken).ConfigureAwait(continueOnCapturedContext: false),
+            supportedFixAllScopes: [FixAllScope.Document, FixAllScope.Project, FixAllScope.Solution, FixAllScope.ContainingMember, FixAllScope.ContainingType]);
     }
 
     /// <inheritdoc />
