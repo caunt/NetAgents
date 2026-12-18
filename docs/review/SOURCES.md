@@ -12,7 +12,7 @@ Source text that conflicts with one of the seven requirements is left out, even 
 - BMAD: "Find at least ten issues" and "do not stop with an empty list", which invite padding and contradict E5; and "Ignore the rest of the codebase unless the provided content explicitly references external functions", which conflicts with requirement 3.
 - Google: data files, generated code and large data structures "you can scan over sometimes". It conflicts with requirement 1.
 
-Three things in `REVIEW.md` are not from a source: the list of seven requirements, the NetAgents rules (N1 to N4) and rule S2. They are the repository owner's.
+Three things in `REVIEW.md` are not from a source: the list of seven requirements and rule S2, which are the rule pack's own, and the repository rules, which each repository writes for itself. This repository's are N1 to N4.
 
 ## Primary sources
 
@@ -37,7 +37,7 @@ Three things in `REVIEW.md` are not from a source: the list of seven requirement
   - Depth scaling by codebase size (SKILL.md lines 37 to 43, methodology.md lines 61 to 69), which narrows a review to priority files in a codebase of 20 to 200 files and to critical paths above 200. It conflicts with requirement 1.
   - The list of cases the skill declines, such as documentation-only and formatting changes (SKILL.md lines 170 to 177). It conflicts with requirement 1.
   - The security-only framing, the risk tiers and the priority matrix built on them, attacker modeling and exploit scenarios, the smart-contract examples and shell commands, the dependency on the companion `audit-context-building` skill, and the mandatory report file with its template (including row 7 of the rationalization table).
-  - Because the risk tiers were left out, R2.4 keeps the source's scope, "high-risk", without the source's definition of it. The owner's rule N4 defines it for this repository.
+  - Because the risk tiers were left out, R2.4 keeps the source's scope, "high-risk", without the source's definition of it. This repository's rule N4 defines it here, and `INSTALL.md` asks every repository that installs the pack to define it in its own rules.
 
 ### Sentry, `code-review` and `find-bugs`
 
@@ -151,7 +151,7 @@ Used only where the primary sources leave a requirement open. The "Striking a so
 
 ## The share-alike source
 
-The Trail of Bits skill is licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), which asks that material adapted from it be shared under the same licence. The repository owner decided to keep the rules adapted from it and to license those rules, and only those, under CC BY-SA 4.0. The rest of `REVIEW.md` and `AGENTS.md`, like the rest of the repository, stays under the repository's MIT licence.
+The Trail of Bits skill is licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), which asks that material adapted from it be shared under the same licence. The repository owner decided to keep the rules adapted from it and to license those rules, and only those, under CC BY-SA 4.0. The rest of `REVIEW.md` and `AGENTS.md`, like the rest of the repository, stays under the repository's MIT licence. The rule pack carries these terms into every repository that installs it: `REVIEW-NOTICE.md`, copied next to its `REVIEW.md`, holds every notice this file lists under Attribution.
 
 The rules are marked † in `REVIEW.md` and in the copy of its rule list in `AGENTS.md`, and one notice under the rule list names the source. A rule is marked when any of its text comes from the skill, as a whole even where the text is mixed with other sources'. `check-drift.sh` fails when the marked rules are not exactly the rules that [TRACEABILITY.md](TRACEABILITY.md) traces to this source.
 
@@ -228,4 +228,5 @@ These are not rule sources. They are what rule S2 and the size checks in `check-
 | Limit | Where it comes from |
 | --- | --- |
 | `REVIEW.md` under 24,000 bytes | One tool truncates a rule file past 24,000 bytes: <https://antigravity.google/docs/rules.md>. `REVIEW.md` is not such a file today; the limit keeps it usable as one. |
-| Requirements and the NetAgents rules within the first 4,000 characters of `REVIEW.md` | The repository owner's target. It comes from a 4,000-character read limit that one hosted reviewer's documentation used to state and no longer does. The owner's rules come first because no reviewer knows them unless told; the adopted list follows. `AGENTS.md` had the same cap, dropped for the same reason. |
+| Requirements and the repository rules within the first 4,000 characters of `REVIEW.md` | The repository owner's target. It comes from a 4,000-character read limit that one hosted reviewer's documentation used to state and no longer does. The repository rules come first because no reviewer knows them unless told; the adopted list follows. `AGENTS.md` had the same cap, dropped for the same reason. |
+| A repository's own rules under 2,100 bytes | What the pack's `REVIEW.md` leaves of the 24,000 bytes. `INSTALL.md` states it and `check-drift.sh` checks that the pack still leaves that room. Within it, the rules also stay within the first 4,000 characters. |

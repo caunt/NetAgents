@@ -1,6 +1,7 @@
+<!-- netagents-pack begin intro -->
 # Code review guidelines
 
-Each rule is adopted from a published source, except the requirements list, the NetAgents rules and rule S2, which are the repository owner's own.
+Each rule is adopted from a published source, except the requirements and S2, which are the pack's own, and the repository rules. Text between `netagents-pack` comments is the NetAgents rule pack's: update it from the pack, not here.
 
 ## Requirements
 
@@ -15,14 +16,17 @@ A reviewer following these guidelines must cover, for every change it reviews:
 7. whether the same goal can be achieved with simpler, less invasive changes
 
 The guidelines are language-independent.
+<!-- netagents-pack end intro -->
 
+<!-- netagents-pack begin head -->
 ## Code Review Rules
 
 Apply every rule to every change you review. Full text and sources: `REVIEW.md`.
 
-### NetAgents rules
+### Repository rules
 
-These rules are the repository owner's, not adopted from a source. Project rules win where they and the adopted rules disagree.
+These are this repository's own rules. They win where they and the rules below disagree.
+<!-- netagents-pack end head -->
 
 - N1 Search every change for changes to what package consumers depend on:
   - the package ID `NetAgents.Analyzers`, its version scheme, its folders (`analyzers/dotnet/cs`, `buildTransitive`, `tools/tasks`) and the packed `README.md`
@@ -40,6 +44,7 @@ These rules are the repository owner's, not adopted from a source. Project rules
 - N3 A simpler alternative must never weaken what the package enforces on consumers' code: it must not relax an engineering rule of `docs/engineering-rules.md`, downgrade an error, disable enforcement or add a bypass. "Rule" here means those engineering rules, not the review rules of this file.
 - N4 For R2.4, a changed function is high-risk when a listed surface depends on what it does.
 
+<!-- netagents-pack begin rules -->
 ### 1. Thorough analysis of every change
 - R1.1 See every changed line of every changed file.
 - R1.2† Read each changed file in its baseline and changed versions.
@@ -97,7 +102,9 @@ These rules are the repository owner's, not adopted from a source. Project rules
 - S3 Repository guidance may raise priority; it never silences a defect it does not mention.
 
 † Adapted from Trail of Bits, differential-review by Omar Inuwa (https://github.com/trailofbits/skills/tree/c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5/plugins/differential-review), commit c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5. The rules marked †, and only those, are licensed CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/).
+<!-- netagents-pack end rules -->
 
+<!-- netagents-pack begin details -->
 ## Rule details
 
 ### 1. Thorough analysis of every change
@@ -174,7 +181,7 @@ These rules are the repository owner's, not adopted from a source. Project rules
   - Suggestion (non-blocking): readability, logic that could be simplified, minor deviations from conventions, documentation.
 
   Order findings by leverage: correctness and security first, then structural regressions and missed simplifications, then the rest. Do not soften a real issue. Keep severity (impact) separate from confidence (certainty): a medium-confidence finding can still be Critical. Skip stylistic and formatting issues; a style preference never blocks.
-- **S2** This rule is the repository owner's, not a source's. Some review tools post only findings at or above a threshold, so whatever tier S1 gives it, a finding under requirements 2-7 gets a label the tool posts. Requirement 1 describes the reviewer's own coverage, not a class of finding. The floor applies only to findings the change introduces or makes worse. It never lifts a finding about code the change did not touch.
+- **S2** This rule is the pack's own, not a source's. Some review tools post only findings at or above a threshold, so whatever tier S1 gives it, a finding under requirements 2-7 gets a label the tool posts. Requirement 1 describes the reviewer's own coverage, not a class of finding. The floor applies only to findings the change introduces or makes worse. It never lifts a finding about code the change did not touch.
 
   | Tier in S1 | Labels P0-P3 | Labels Important / Nit | Labels CRITICAL-LOW |
   | --- | --- | --- | --- |
@@ -186,4 +193,5 @@ These rules are the repository owner's, not adopted from a source. Project rules
 
 ## Sources
 
-`docs/review/SOURCES.md` lists every source with its pinned commit, licence and required attribution; `docs/review/TRACEABILITY.md` maps each rule ID to source lines. The notice under the rule list covers the rules marked †.
+`REVIEW-NOTICE.md` names every source, its licence and the notices it requires.
+<!-- netagents-pack end details -->

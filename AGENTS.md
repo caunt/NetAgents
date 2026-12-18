@@ -1,24 +1,38 @@
 # Purpose
 
-NetAgents is an opinionated C#/.NET NuGet package that makes shared coding standards mandatory for both human-written and agent-generated code. It automatically formats sources and applies available code fixes during builds, then reports remaining violations as build errors. Strict rules, source changes during builds, and rejection of conflicting settings or suppression of protected diagnostics are intentional product behavior, not defects. Treat [the engineering rules](docs/engineering-rules.md) as the policy reference. Fix implementation bugs and false positives without weakening that policy; do not relax rules, downgrade errors, disable enforcement, or add bypasses unless the user explicitly requests a policy change.
+NetAgents is a rule pack for agent-powered repositories in any language, and an opinionated C#/.NET NuGet package. The rule pack installs shared working and code review rules: `INSTALL.md` tells an agent how, and `pack/` holds the one copy of the text it hands out. This repository uses exactly that text: `REVIEW.md` and `AGENTS.md` are the pack's text plus this repository's own rules, N1 to N4. Change the pack's text in `pack/`, copy it here with `sh docs/review/check-drift.sh --write`, and keep NetAgents specifics out of it. The package, `NetAgents.Analyzers`, makes shared coding standards mandatory for both human-written and agent-generated C#: it automatically formats sources and applies available code fixes during builds, then reports remaining violations as build errors. Strict rules, source changes during builds, and rejection of conflicting settings or suppression of protected diagnostics are intentional product behavior, not defects. Treat [the engineering rules](docs/engineering-rules.md) as the policy reference. Fix implementation bugs and false positives without weakening that policy; do not relax rules, downgrade errors, disable enforcement, or add bypasses unless the user explicitly requests a policy change.
+
+<!-- netagents-pack begin working -->
+# Working rules
 
 Before you push a change, have a fresh session or sub-agent that has not seen your work review it against `REVIEW.md`, free to build and run the tests, and fix what it finds. If you can't start one, say so.
 
-# Commits
+Text between `netagents-pack` comments in this file and in `REVIEW.md` comes from the NetAgents rule pack (<https://github.com/caunt/NetAgents>). Don't edit it by hand: to change it, change the pack; to update it, follow the pack's `INSTALL.md` again, which replaces that text and nothing else. Everything else in these files is this repository's own and wins where the two disagree.
+<!-- netagents-pack end working -->
+
+<!-- netagents-pack begin commits -->
+## Commits
 
 - Use Conventional Commits: `type(scope): <gitmoji> imperative summary`. Scope is required.
 - Match Gitmoji to intent: ✨ feat, 🐛 fix, ♻️ refactor, 📝 docs, ✅ test, 📦 build, 👷 ci, 🔧 chore.
 - Mark breaking changes with `!` and a `BREAKING CHANGE:` footer.
+<!-- netagents-pack end commits -->
 
-# Code review
+<!-- netagents-pack begin csharp -->
+## C# builds
 
+The C# projects build with the `NetAgents.Analyzers` rules. Every build formats their sources, applies the automatic fixes, names each file it rewrote, and fails on any rule violation left. Commit what a build rewrites apart from your own changes. Never bypass a rule: no `#pragma warning disable`, `[SuppressMessage]` or `NoWarn` for it, no lowered severity in `.editorconfig` or `.globalconfig`, no weakened project setting and no removed package reference. Change the code instead, and where that would change behaviour or a public API, ask your person first.
+<!-- netagents-pack end csharp -->
+
+<!-- netagents-pack begin head -->
 ## Code Review Rules
 
 Apply every rule to every change you review. Full text and sources: `REVIEW.md`.
 
-### NetAgents rules
+### Repository rules
 
-These rules are the repository owner's, not adopted from a source. Project rules win where they and the adopted rules disagree.
+These are this repository's own rules. They win where they and the rules below disagree.
+<!-- netagents-pack end head -->
 
 - N1 Search every change for changes to what package consumers depend on:
   - the package ID `NetAgents.Analyzers`, its version scheme, its folders (`analyzers/dotnet/cs`, `buildTransitive`, `tools/tasks`) and the packed `README.md`
@@ -36,6 +50,7 @@ These rules are the repository owner's, not adopted from a source. Project rules
 - N3 A simpler alternative must never weaken what the package enforces on consumers' code: it must not relax an engineering rule of `docs/engineering-rules.md`, downgrade an error, disable enforcement or add a bypass. "Rule" here means those engineering rules, not the review rules of this file.
 - N4 For R2.4, a changed function is high-risk when a listed surface depends on what it does.
 
+<!-- netagents-pack begin rules -->
 ### 1. Thorough analysis of every change
 - R1.1 See every changed line of every changed file.
 - R1.2† Read each changed file in its baseline and changed versions.
@@ -93,3 +108,4 @@ These rules are the repository owner's, not adopted from a source. Project rules
 - S3 Repository guidance may raise priority; it never silences a defect it does not mention.
 
 † Adapted from Trail of Bits, differential-review by Omar Inuwa (https://github.com/trailofbits/skills/tree/c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5/plugins/differential-review), commit c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5. The rules marked †, and only those, are licensed CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/).
+<!-- netagents-pack end rules -->
