@@ -341,6 +341,10 @@ internal static class SpeculativeBinding
     public sealed class Checks<TNode>(Func<TNode, SemanticModel, CancellationToken, ExpressionSyntax?> rewrite)
         where TNode : SyntaxNode
     {
+        // The longest run whose rewrites are made one at a time once it fails together: halving a run this short saves
+        // bindings only where nearly all of it converts alike.
+        private const int ShortRun = 16;
+
         // What the checks found: whether a rewrite converts alike alone, what each anchor makes, and whether the
         // compiler binds a node again on its own.
         private readonly ConcurrentDictionary<TNode, bool> _alone = new();
@@ -465,7 +469,8 @@ internal static class SpeculativeBinding
         }
 
         // Makes the rewrites of this run that convert alike with those made before them: all at once where they do
-        // together, otherwise each half in turn.
+        // together, otherwise each half in turn, and those of a short run each in turn, since halving a run takes fewer
+        // bindings only where most of it converts alike.
         private static void MakeRun(SyntaxNode anchor,
             List<KeyValuePair<TNode, ExpressionSyntax>> run,
             Dictionary<SyntaxNode, ExpressionSyntax> made,
@@ -490,6 +495,14 @@ internal static class SpeculativeBinding
 
             if (run.Count == 1)
                 return;
+
+            if (run.Count <= ShortRun)
+            {
+                foreach (KeyValuePair<TNode, ExpressionSyntax> pair in run)
+                    MakeRun(anchor, run: [pair], made, model, cancellationToken);
+
+                return;
+            }
 
             int half = run.Count / 2;
 
