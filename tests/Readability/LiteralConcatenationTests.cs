@@ -37,6 +37,9 @@ public sealed class LiteralConcatenationTests
         + "    private static string Mix(Func<IFormattable> make, int count)\n    {\n        return \"formattable\";\n    }\n\n"
         + "    [System.Runtime.CompilerServices.InterpolatedStringHandler]\n    public struct Line\n    {\n        public Line(int literalLength, int formattedCount)\n        {\n        }\n\n        public void AppendLiteral(string value)\n        {\n        }\n\n        public void AppendFormatted<T>(T value)\n        {\n        }\n\n        public static implicit operator Line(string value) => default;\n    }\n\n"
         + "    private static string Write(Line line)\n    {\n        return \"line\";\n    }\n\n"
+        + "    private static string WriteAll(params Line[] lines)\n    {\n        return \"lines\";\n    }\n\n"
+        + "    public readonly struct Gate\n    {\n        public static Gate operator /(Gate left, Line right) => left;\n    }\n\n"
+        + "    public readonly struct Wrapper<T>\n    {\n        public static implicit operator Wrapper<T>(string text) => default;\n    }\n\n"
         + "    public sealed class Bag : System.Collections.IEnumerable\n    {\n        public void Add(object item)\n        {\n        }\n\n"
         + "        public void Add(IFormattable item)\n        {\n        }\n\n"
         + "        public System.Collections.IEnumerator GetEnumerator() => throw new NotSupportedException();\n    }\n\n"
@@ -71,8 +74,9 @@ public sealed class LiteralConcatenationTests
     /// not, in a member returning object, a field initializer, or a constructor initializer, a conditional with an
     /// IFormattable branch, whose type the string would change, a switch expression with an IFormattable arm passed to
     /// a method, an addition of interpolated strings and an argument passed to a method taking an interpolated string
-    /// handler, an argument passed as a handler that also converts from a string, which would take the merged string
-    /// through its own conversion, a collection initializer's Add, an operator, and a call, a new, a constructor
+    /// handler, a handler that also converts from a string, which would take the merged string through its own
+    /// conversion, as an argument, a params argument, an operand, a variable, an element of a collection or an array,
+    /// or what an iterator yields, a collection initializer's Add, an operator, and a call, a new, a constructor
     /// initializer, or a primary constructor base the string would make ambiguous, also returned by a lambda, async or
     /// not, in a member or a field initializer, whichever overload is declared first, and returned by a lambda as a
     /// string to a call that would become ambiguous; and a merge passed as an argument to anything but a method call or
@@ -103,6 +107,12 @@ public sealed class LiteralConcatenationTests
     [InlineData("    public sealed class Derived : Chooser\n    {\n        public Derived(string name)\n            : base(() => $\"{name}\" + \"!\")\n        {\n        }\n    }")]
     [InlineData("    public sealed class Derived(string name) : Chooser(() => $\"{name}\" + \"!\");")]
     [InlineData("    public static object Run(string name)\n    {\n        return Write($\"{name}\" + \"!\");\n    }")]
+    [InlineData("    public static object Run(string name)\n    {\n        Line line = $\"{name}\" + \"!\";\n\n        return line;\n    }")]
+    [InlineData("    public static object Run(string name)\n    {\n        Line[] lines = [$\"{name}\" + \"!\"];\n\n        return lines;\n    }")]
+    [InlineData("    public static object Run(string name)\n    {\n        Line[] lines = new Line[] { $\"{name}\" + \"!\" };\n\n        return lines;\n    }")]
+    [InlineData("    public static object Run(string name)\n    {\n        return WriteAll($\"{name}\" + \"!\");\n    }")]
+    [InlineData("    public static object Run(string name)\n    {\n        return new Gate() / ($\"{name}\" + \"!\");\n    }")]
+    [InlineData("    public static System.Collections.Generic.IEnumerable<Line> Lines(string name)\n    {\n        yield return $\"{name}\" + \"!\";\n    }")]
     [InlineData("    public static object Run(string name)\n    {\n        return Mix(() =>\n        {\n            return $\"{name}\" + \"!\";\n        }, 1);\n    }")]
     [InlineData("    public static object Run(string name, int count)\n    {\n        System.Collections.Generic.Dictionary<string, int> counts = new();\n\n        counts[$\"{name}\" + \"!\"] = count;\n\n        return counts;\n    }")]
     [InlineData("    public static object Run(string name)\n    {\n        System.Text.StringBuilder builder = new($\"{name}\" + \"!\");\n\n        return builder;\n    }")]
@@ -189,8 +199,9 @@ public sealed class LiteralConcatenationTests
     /// with one overload inside a lambda passed to an overloaded one, returned by a lambda whose delegate type is
     /// written out, in a lambda in a field initializer, in an attribute argument, in a parameter's default value, of a
     /// method or a record, and as a handler that also converts from a string, where every piece is an interpolated
-    /// string the handler takes the same way; and that of two merges that change a binding only together, the first is
-    /// made and the second is left alone.
+    /// string the handler takes the same way, and as what a generic local function returns, a type built with its type
+    /// parameter that converts from a string the same way before and after; and that of two merges that change a
+    /// binding only together, the first is made and the second is left alone.
     /// </summary>
     /// <param name="written">The member as written.</param>
     /// <param name="expected">The member after the fix.</param>
@@ -211,6 +222,8 @@ public sealed class LiteralConcatenationTests
         "    private const string Prefix = \"old\";\n\n    public sealed record Item(string Text = $\"{Prefix}!\");")]
     [InlineData("    public static object Run(string name)\n    {\n        return Write($\"{name} \" + $\"{name}!\");\n    }",
         "    public static object Run(string name)\n    {\n        return Write($\"{name} {name}!\");\n    }")]
+    [InlineData("    public static object Run(string name)\n    {\n        Wrapper<T> Make<T>() => $\"{name}\" + \"!\";\n\n        return Make<int>();\n    }",
+        "    public static object Run(string name)\n    {\n        Wrapper<T> Make<T>() => $\"{name}!\";\n\n        return Make<int>();\n    }")]
     public async Task WritesPiecesAsOneStringInAMember(string written, string expected)
     {
         string source = Type.Replace(oldValue: "MEMBER", written, StringComparison.Ordinal);

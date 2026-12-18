@@ -48,6 +48,9 @@ public sealed class InvariantInterpolationTests
         + "    private static string Mix(Func<IFormattable> make, int count)\n    {\n        return \"formattable\";\n    }\n\n"
         + "    [System.Runtime.CompilerServices.InterpolatedStringHandler]\n    public struct Line\n    {\n        public Line(int literalLength, int formattedCount)\n        {\n        }\n\n        public void AppendLiteral(string value)\n        {\n        }\n\n        public void AppendFormatted<T>(T value)\n        {\n        }\n\n        public static implicit operator Line(string value) => default;\n    }\n\n"
         + "    private static string Write(Line line)\n    {\n        return \"line\";\n    }\n\n"
+        + "    private static string WriteAll(params Line[] lines)\n    {\n        return \"lines\";\n    }\n\n"
+        + "    public readonly struct Gate\n    {\n        public static Gate operator /(Gate left, Line right) => left;\n    }\n\n"
+        + "    public readonly struct Wrapper<T>\n    {\n        public static implicit operator Wrapper<T>(string text) => default;\n    }\n\n"
         + "    public sealed class Bag : System.Collections.IEnumerable\n    {\n        public void Add(object item)\n        {\n        }\n\n"
         + "        public void Add(IFormattable item)\n        {\n        }\n\n"
         + "        public System.Collections.IEnumerator GetEnumerator() => throw new NotSupportedException();\n    }\n\n"
@@ -138,12 +141,12 @@ public sealed class InvariantInterpolationTests
     /// not, in a member returning object, a constructor initializer, a primary constructor base, or a field
     /// initializer, an indexer in an object initializer, a collection initializer's Add, an operator, a switch
     /// expression with an IFormattable arm passed to a method, a conditional with an IFormattable branch, whose type
-    /// the string would change, an argument passed as a handler that also converts from a string, which would take the
-    /// string through its own conversion, and a call, a new, a constructor initializer, or a primary constructor base
-    /// the string would make ambiguous, also returned by a lambda, async or not, in a member or a field initializer,
-    /// whichever overload is declared first, and returned by a lambda as a string to a call that would become
-    /// ambiguous; and a call that is the expression body of a method returning nothing, where the string alone would be
-    /// no statement.
+    /// the string would change, a handler that also converts from a string, which would take the string through its own
+    /// conversion, as an argument, a variable, an element of a collection, or what an iterator yields, and a call, a
+    /// new, a constructor initializer, or a primary constructor base the string would make ambiguous, also returned by
+    /// a lambda, async or not, in a member or a field initializer, whichever overload is declared first, and returned
+    /// by a lambda as a string to a call that would become ambiguous; and a call that is the expression body of a
+    /// method returning nothing, where the string alone would be no statement.
     /// </summary>
     /// <param name="written">A member that must report nothing.</param>
     [Theory]
@@ -164,6 +167,9 @@ public sealed class InvariantInterpolationTests
     [InlineData("    public sealed class Derived : Chooser\n    {\n        public Derived(string name)\n            : base(() => string.Create(CultureInfo.InvariantCulture, $\"{name}\"))\n        {\n        }\n    }")]
     [InlineData("    public sealed class Derived(string name) : Chooser(() => string.Create(CultureInfo.InvariantCulture, $\"{name}\"));")]
     [InlineData("    public static object Run(string name)\n    {\n        return Write(string.Create(CultureInfo.InvariantCulture, $\"{name}\"));\n    }")]
+    [InlineData("    public static object Run(string name)\n    {\n        Line line = string.Create(CultureInfo.InvariantCulture, $\"{name}\");\n\n        return line;\n    }")]
+    [InlineData("    public static object Run(string name)\n    {\n        Line[] lines = [string.Create(CultureInfo.InvariantCulture, $\"{name}\")];\n\n        return lines;\n    }")]
+    [InlineData("    public static IEnumerable<Line> Lines(string name)\n    {\n        yield return string.Create(CultureInfo.InvariantCulture, $\"{name}\");\n    }")]
     [InlineData("    public static object Run(string name)\n    {\n        return Mix(() =>\n        {\n            return string.Create(CultureInfo.InvariantCulture, $\"{name}\");\n        }, 1);\n    }")]
     [InlineData("    public sealed class Derived : Base\n    {\n        public Derived(string name)\n            : base(() =>\n            {\n                return string.Create(CultureInfo.InvariantCulture, $\"{name}\");\n            })\n        {\n        }\n    }")]
     [InlineData("    public sealed class Derived(string name) : Base(() =>\n    {\n        return string.Create(CultureInfo.InvariantCulture, $\"{name}\");\n    });")]
@@ -292,8 +298,9 @@ public sealed class InvariantInterpolationTests
     /// with what holds it: a lambda's return or a local function's return or yield in a member returning object, and a
     /// statement in a lambda in a field initializer, a property initializer, a constructor initializer, or a primary
     /// constructor base, whose string converts as the call did; an arm of a switch expression with an IFormattable arm,
-    /// which, unlike a conditional, keeps the string's type; and that Fix All leaves a member marked as generated,
-    /// which the rule does not report, as written.
+    /// which, unlike a conditional, keeps the string's type; what a generic local function returns as a type built with
+    /// its type parameter that converts from a string the same way before and after; and that Fix All leaves a member
+    /// marked as generated, which the rule does not report, as written.
     /// </summary>
     /// <param name="written">The member as written.</param>
     /// <param name="expected">The member after the fix.</param>
@@ -330,6 +337,8 @@ public sealed class InvariantInterpolationTests
         "    public static object Run(string name, bool ready)\n    {\n        object value = ready switch { true => $\"{name}\", false => (IFormattable)1.5 };\n\n        return value;\n    }")]
     [InlineData("    [System.CodeDom.Compiler.GeneratedCode(\"tool\", \"1.0\")]\n    public static string Generated() => string.Create(CultureInfo.InvariantCulture, $\"{Name}\");\n\n    public static string Label => string.Create(CultureInfo.InvariantCulture, $\"{Name} is ready\");",
         "    [System.CodeDom.Compiler.GeneratedCode(\"tool\", \"1.0\")]\n    public static string Generated() => string.Create(CultureInfo.InvariantCulture, $\"{Name}\");\n\n    public static string Label => $\"{Name} is ready\";")]
+    [InlineData("    public static object Run(string name)\n    {\n        Wrapper<T> Make<T>() => string.Create(CultureInfo.InvariantCulture, $\"{name}\");\n\n        return Make<int>();\n    }",
+        "    public static object Run(string name)\n    {\n        Wrapper<T> Make<T>() => $\"{name}\";\n\n        return Make<int>();\n    }")]
     public async Task WritesTheStringAloneInAMember(string written, string expected)
     {
         string source = Type.Replace(oldValue: "MEMBER", written, StringComparison.Ordinal);
