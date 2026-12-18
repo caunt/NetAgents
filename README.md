@@ -16,6 +16,8 @@ Requires the **latest major .NET SDK**: every release is built with the newest S
 
 Set `PrivateAssets="all"` on the package reference to keep the dependency private to your project. Shared rules apply automatically.
 
+The README packed with the package, shown on nuget.org, is `src/Packaging/README.md`: it describes only the package.
+
 ## 🛠️ Build and format
 
 ```bash
