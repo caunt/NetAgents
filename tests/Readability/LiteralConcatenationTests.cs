@@ -32,6 +32,8 @@ public sealed class LiteralConcatenationTests
         + "    private static string Choose(Func<Task<IFormattable>> make)\n    {\n        return \"formattable\";\n    }\n\n"
         + "    private static string Prefer(Func<IFormattable> make)\n    {\n        return \"formattable\";\n    }\n\n"
         + "    private static string Prefer(Func<IComparable> make)\n    {\n        return \"comparable\";\n    }\n\n"
+        + "    private static string Mix(Func<string> make, long count)\n    {\n        return \"string\";\n    }\n\n"
+        + "    private static string Mix(Func<IFormattable> make, int count)\n    {\n        return \"formattable\";\n    }\n\n"
         + "    [System.Runtime.CompilerServices.InterpolatedStringHandler]\n    public struct Line\n    {\n        public Line(int literalLength, int formattedCount)\n        {\n        }\n\n        public void AppendLiteral(string value)\n        {\n        }\n\n        public void AppendFormatted<T>(T value)\n        {\n        }\n\n        public static implicit operator Line(string value) => default;\n    }\n\n"
         + "    private static string Write(Line line)\n    {\n        return \"line\";\n    }\n\n"
         + "    public sealed class Bag : System.Collections.IEnumerable\n    {\n        public void Add(object item)\n        {\n        }\n\n"
@@ -71,9 +73,10 @@ public sealed class LiteralConcatenationTests
     /// handler, an argument passed as a handler that also converts from a string, which would take the merged string
     /// through its own conversion, a collection initializer's Add, an operator, and a call, a new, a constructor
     /// initializer, or a primary constructor base the string would make ambiguous, also returned by a lambda, async or
-    /// not, in a member or a field initializer, whichever overload is declared first; and a merge passed as an argument
-    /// to anything but a method call or a new that names its type, which the rule never reported: an indexer key, a
-    /// target-typed new, a constructor initializer, an attribute, or a tuple.
+    /// not, in a member or a field initializer, whichever overload is declared first, and returned by a lambda as a
+    /// string to a call that would become ambiguous; and a merge passed as an argument to anything but a method call or
+    /// a new that names its type, which the rule never reported: an indexer key, a target-typed new, a constructor
+    /// initializer, an attribute, or a tuple.
     /// </summary>
     /// <param name="written">A member that must report nothing.</param>
     [Theory]
@@ -99,6 +102,7 @@ public sealed class LiteralConcatenationTests
     [InlineData("    public sealed class Derived : Chooser\n    {\n        public Derived(string name)\n            : base(() => $\"{name}\" + \"!\")\n        {\n        }\n    }")]
     [InlineData("    public sealed class Derived(string name) : Chooser(() => $\"{name}\" + \"!\");")]
     [InlineData("    public static object Run(string name)\n    {\n        return Write($\"{name}\" + \"!\");\n    }")]
+    [InlineData("    public static object Run(string name)\n    {\n        return Mix(() =>\n        {\n            return $\"{name}\" + \"!\";\n        }, 1);\n    }")]
     [InlineData("    public static object Run(string name, int count)\n    {\n        System.Collections.Generic.Dictionary<string, int> counts = new();\n\n        counts[$\"{name}\" + \"!\"] = count;\n\n        return counts;\n    }")]
     [InlineData("    public static object Run(string name)\n    {\n        System.Text.StringBuilder builder = new($\"{name}\" + \"!\");\n\n        return builder;\n    }")]
     [InlineData("    public class Named\n    {\n        public Named(string name)\n        {\n        }\n    }\n\n    public sealed class Derived : Named\n    {\n        public Derived(string name)\n            : base($\"{name}\" + \"!\")\n        {\n        }\n    }")]

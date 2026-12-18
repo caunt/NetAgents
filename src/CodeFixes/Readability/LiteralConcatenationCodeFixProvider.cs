@@ -16,10 +16,10 @@ namespace NetAgents.Analyzers.CodeFixes.Readability;
 /// Writes string literals and interpolated strings joined with <c>+</c> on one line as one string.
 /// </summary>
 /// <remarks>
-/// The merged string keeps every escape and hole as written, and is offered only while the analyzer's check still
-/// holds against the current text. Fix All writes every reported merge at once, since the analyzer reports a merge only
-/// while it converts alike together with the merges before it in its anchor. Fix All asks for one fix per diagnostic,
-/// so the checks are kept per compilation, and each anchor is checked once.
+/// The merged string keeps every escape and hole as written, and is offered only while the analyzer's check still holds
+/// against the current text. Fix All writes every reported merge at once, since the analyzer reports the merges of an
+/// anchor only while they convert alike together. Fix All asks for one fix per diagnostic, so the checks are kept per
+/// compilation, and each anchor is checked once.
 /// </remarks>
 [ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(LiteralConcatenationCodeFixProvider))]
 [Shared]

@@ -224,6 +224,12 @@ internal static class SpeculativeBinding
         return anchor is ArrowExpressionClauseSyntax { Parent: LocalFunctionStatementSyntax local } ? local : anchor;
     }
 
+    // Whether one node holds another within its text, in a hole or anywhere else.
+    private static bool Holds(SyntaxNode outer, SyntaxNode inner)
+    {
+        return outer != inner && outer.Span.Contains(inner.Span);
+    }
+
     // A constructed type is the same when it is built from the same definition with the same type arguments, its own and
     // those of the types it is nested in.
     private static bool IsSameConstruction(INamedTypeSymbol written, INamedTypeSymbol rebound)
@@ -268,6 +274,52 @@ internal static class SpeculativeBinding
             && IsSameConstruction(named, constructed);
     }
 
+    private static bool IsString(TypeInfo type)
+    {
+        return type.Type?.SpecialType == SpecialType.System_String
+            && type.ConvertedType?.SpecialType == SpecialType.System_String;
+    }
+
+    // Whether the member or local function a return statement or an expression body belongs to is declared to return a
+    // string, directly or as the result of its task. A lambda declares nothing: what it returns decides which delegate
+    // it converts to.
+    private static bool ReturnsString(SyntaxNode node, SemanticModel model, CancellationToken cancellationToken)
+    {
+        SyntaxNode? function = FindFunction(node);
+
+        if (function is null or AnonymousFunctionExpressionSyntax)
+            return false;
+
+        ITypeSymbol? returned = model.GetDeclaredSymbol(function, cancellationToken) switch
+        {
+            IMethodSymbol { IsAsync: true, ReturnType: INamedTypeSymbol { TypeArguments.Length: 1 } task } => task.TypeArguments[index: 0],
+            IMethodSymbol method => method.ReturnType,
+            IPropertySymbol property => property.Type,
+            _ => null,
+        };
+
+        return returned?.SpecialType == SpecialType.System_String;
+    }
+
+    // Whether a rewrite of this node changes nothing around it, alone or with others: the node is a string that stands
+    // where only a string can, the value of a variable, property, or parameter declared as one, or what a member or
+    // local function declared to return one returns. Nothing there binds by what the string is written as.
+    private static bool StandsAsString(SyntaxNode node, SemanticModel model, CancellationToken cancellationToken)
+    {
+        if (node is not ExpressionSyntax expression || !IsString(model.GetTypeInfo(expression, cancellationToken)))
+            return false;
+
+        SyntaxNode? parent = expression.Parent;
+
+        while (parent is ParenthesizedExpressionSyntax)
+            parent = parent.Parent;
+
+        if (parent is EqualsValueClauseSyntax)
+            return true;
+
+        return parent is ReturnStatementSyntax or ArrowExpressionClauseSyntax && ReturnsString(parent, model, cancellationToken);
+    }
+
     // Whether a node that bound to a symbol still binds to one; a call left with no overload that applies, or with
     // two that apply equally, binds to none.
     private static bool StaysBound(SyntaxNode written, SyntaxNode rewritten, SemanticModel model, SemanticModel speculative, CancellationToken cancellationToken)
@@ -295,11 +347,14 @@ internal static class SpeculativeBinding
         private readonly ConcurrentDictionary<TNode, ExpressionSyntax> _rewrites = new();
 
         // What the rule makes of this node, or nothing when it makes nothing of it or the rewrite could convert
-        // differently from the node, alone or together with the rewrites before it in its anchor.
+        // differently from the node together with the other rewrites made in its anchor. A rewrite standing where only
+        // a string can changes nothing around it, so it is made without a check.
         public ExpressionSyntax? GetRewrite(TNode node, SemanticModel model, CancellationToken cancellationToken)
         {
-            if (Rewrite(node, model, cancellationToken) is null)
-                return null;
+            ExpressionSyntax? rewrite = Rewrite(node, model, cancellationToken);
+
+            if (rewrite is null || StandsAsString(node, model, cancellationToken))
+                return rewrite;
 
             SyntaxNode? anchor = FindCheckedAnchor(node, model);
 
@@ -309,16 +364,95 @@ internal static class SpeculativeBinding
             Dictionary<TNode, ExpressionSyntax> kept = _anchors.GetOrAdd(anchor,
                 checkedAnchor => Check(checkedAnchor, model, cancellationToken));
 
-            return kept.TryGetValue(node, out ExpressionSyntax? rewrite) ? rewrite : null;
+            return kept.TryGetValue(node, out ExpressionSyntax? made) ? made : null;
         }
 
-        // The rewrites checked in this anchor that the rule makes. They are made in the order written, each only while
-        // the anchor converts alike with it and with those made before it, which is the state Fix All leaves: two
-        // rewrites safe one at a time can still make an addition that converts to a handler.
+        // The outermost rewrites of an anchor that are made: all of them at once where they convert alike together and
+        // the first does alone, which takes two bindings however many there are; the first alone is where a fix of one
+        // diagnostic starts. Otherwise they are made in the order written, each only while the anchor converts alike
+        // with it and with those made before it: two rewrites safe one at a time can still make an addition that
+        // converts to a handler.
+        private static Dictionary<SyntaxNode, ExpressionSyntax> MakeOutermost(SyntaxNode anchor,
+            List<KeyValuePair<TNode, ExpressionSyntax>> outermost,
+            SemanticModel model,
+            CancellationToken cancellationToken)
+        {
+            Dictionary<SyntaxNode, ExpressionSyntax> all = [];
+
+            foreach (KeyValuePair<TNode, ExpressionSyntax> pair in outermost)
+                all[pair.Key] = pair.Value;
+
+            if (all.Count == 0)
+                return all;
+
+            bool together = BindAlike(anchor, all, model, cancellationToken);
+
+            if (all.Count == 1)
+                return together ? all : [];
+
+            Dictionary<SyntaxNode, ExpressionSyntax> first = [];
+
+            first[outermost[index: 0].Key] = outermost[index: 0].Value;
+
+            if (together && BindAlike(anchor, first, model, cancellationToken))
+                return all;
+
+            // A first rewrite that converts differently alone is skipped without binding it again.
+            Dictionary<SyntaxNode, ExpressionSyntax> made = [];
+
+            for (int index = together ? 1 : 0; index < outermost.Count; index++)
+            {
+                Dictionary<SyntaxNode, ExpressionSyntax> trial = new(made);
+
+                trial[outermost[index].Key] = outermost[index].Value;
+
+                if (BindAlike(anchor, trial, model, cancellationToken))
+                    made[outermost[index].Key] = outermost[index].Value;
+            }
+
+            return made;
+        }
+
+        // The rewrites checked in this anchor that the rule makes: the outermost as MakeOutermost makes them, and each
+        // rewrite in a hole of another checked apart from it, together with the outermost made elsewhere, because the
+        // hole takes a string from either, so neither changes what stands around the other.
         private Dictionary<TNode, ExpressionSyntax> Check(SyntaxNode anchor, SemanticModel model, CancellationToken cancellationToken)
         {
+            List<KeyValuePair<TNode, ExpressionSyntax>> found = FindCandidates(anchor, model, cancellationToken);
+            List<KeyValuePair<TNode, ExpressionSyntax>> outermost = found.FindAll(pair => !found.Exists(other => Holds(other.Key, pair.Key)));
+            Dictionary<SyntaxNode, ExpressionSyntax> made = MakeOutermost(anchor, outermost, model, cancellationToken);
             Dictionary<TNode, ExpressionSyntax> kept = [];
-            Dictionary<SyntaxNode, ExpressionSyntax> made = [];
+
+            foreach (KeyValuePair<TNode, ExpressionSyntax> pair in found)
+            {
+                if (made.ContainsKey(pair.Key))
+                {
+                    kept[pair.Key] = pair.Value;
+
+                    continue;
+                }
+
+                // An outermost rewrite left unmade stays so.
+                if (!found.Exists(other => Holds(other.Key, pair.Key)))
+                    continue;
+
+                Dictionary<SyntaxNode, ExpressionSyntax> together = made.Where(outer => !Holds(outer.Key, pair.Key))
+                    .ToDictionary(static outer => outer.Key, static outer => outer.Value);
+
+                together[pair.Key] = pair.Value;
+
+                if (BindAlike(anchor, together, model, cancellationToken))
+                    kept[pair.Key] = pair.Value;
+            }
+
+            return kept;
+        }
+
+        // The rewrites of this anchor's nodes that are checked here, in the order written. One standing where only a
+        // string can is made without a check, and one whose own anchor is a node around this one is checked there.
+        private List<KeyValuePair<TNode, ExpressionSyntax>> FindCandidates(SyntaxNode anchor, SemanticModel model, CancellationToken cancellationToken)
+        {
+            List<KeyValuePair<TNode, ExpressionSyntax>> found = [];
 
             foreach (TNode node in anchor.DescendantNodes().OfType<TNode>())
             {
@@ -326,28 +460,14 @@ internal static class SpeculativeBinding
 
                 ExpressionSyntax? rewrite = Rewrite(node, model, cancellationToken);
 
-                if (rewrite is null || FindCheckedAnchor(node, model) != anchor)
+                if (rewrite is null || StandsAsString(node, model, cancellationToken))
                     continue;
 
-                // A node in a hole of a rewritten one is checked apart from it, because the hole takes a string from
-                // either, so neither changes what stands around the other.
-                bool apart = made.Keys.Any(outer => outer.Span.Contains(node.Span));
-
-                Dictionary<SyntaxNode, ExpressionSyntax> together = made.Where(pair => !pair.Key.Span.Contains(node.Span))
-                    .ToDictionary(static pair => pair.Key, static pair => pair.Value);
-
-                together[node] = rewrite;
-
-                if (!BindAlike(anchor, together, model, cancellationToken))
-                    continue;
-
-                kept[node] = rewrite;
-
-                if (!apart)
-                    made[node] = rewrite;
+                if (FindCheckedAnchor(node, model) == anchor)
+                    found.Add(new(node, rewrite));
             }
 
-            return kept;
+            return found;
         }
 
         // The node a rewrite is checked in: the nearest one around it that the compiler binds again on its own where
@@ -362,9 +482,8 @@ internal static class SpeculativeBinding
             return anchor;
         }
 
-        // What the rule makes of a node, whatever stands around it. A node the rule rewrites is asked about by the rule,
-        // by the check before its anchor's, and by its anchor's, so what is made of it is kept; a node it makes nothing
-        // of is quick to tell and not kept.
+        // What the rule makes of a node, whatever stands around it. A node is asked about when the rule asks for its
+        // rewrite and again by its anchor's check, so what is made of it is kept; that nothing is made of one is not.
         private ExpressionSyntax? Rewrite(TNode node, SemanticModel model, CancellationToken cancellationToken)
         {
             if (_rewrites.TryGetValue(node, out ExpressionSyntax? kept))
