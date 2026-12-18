@@ -37,11 +37,19 @@ public sealed class InvariantInterpolationTests
         + "    private static string Pick(Func<IFormattable> make, long count)\n    {\n        return \"formattable\";\n    }\n\n"
         + "    private static string Pick(Func<Task<object>> make)\n    {\n        return \"object\";\n    }\n\n"
         + "    private static string Pick(Func<Task<IFormattable>> make)\n    {\n        return \"formattable\";\n    }\n\n"
+        + "    private static string Choose(Func<IComparable> make)\n    {\n        return \"comparable\";\n    }\n\n"
+        + "    private static string Choose(Func<IFormattable> make)\n    {\n        return \"formattable\";\n    }\n\n"
+        + "    private static string Choose(Func<Task<IComparable>> make)\n    {\n        return \"comparable\";\n    }\n\n"
+        + "    private static string Choose(Func<Task<IFormattable>> make)\n    {\n        return \"formattable\";\n    }\n\n"
+        + "    private static string Prefer(Func<IFormattable> make)\n    {\n        return \"formattable\";\n    }\n\n"
+        + "    private static string Prefer(Func<IComparable> make)\n    {\n        return \"comparable\";\n    }\n\n"
         + "    public sealed class Bag : System.Collections.IEnumerable\n    {\n        public void Add(object item)\n        {\n        }\n\n"
         + "        public void Add(IFormattable item)\n        {\n        }\n\n"
         + "        public System.Collections.IEnumerator GetEnumerator() => throw new NotSupportedException();\n    }\n\n"
         + "    public class Base\n    {\n        public Base(Func<object> make)\n        {\n        }\n\n"
         + "        public Base(Func<IFormattable> make)\n        {\n        }\n    }\n\n"
+        + "    public class Chooser\n    {\n        public Chooser(Func<IComparable> make)\n        {\n        }\n\n"
+        + "        public Chooser(Func<IFormattable> make)\n        {\n        }\n    }\n\n"
         + "    public sealed class Table\n    {\n        public string this[Func<object> key] { get => \"object\"; set { } }\n\n"
         + "        public string this[Func<IFormattable> key] { get => \"formattable\"; set { } }\n    }\n\n"
         + "    public readonly record struct Route(string Kind)\n    {\n"
@@ -125,8 +133,10 @@ public sealed class InvariantInterpolationTests
     /// not, in a member returning object, a constructor initializer, a primary constructor base, or a field initializer,
     /// an indexer in an object initializer, a collection initializer's Add, an operator, a switch expression with an
     /// IFormattable arm passed to a method, a conditional with an IFormattable branch, whose type the string would
-    /// change, and a call the string would make ambiguous; and a call that is the expression body of a method returning
-    /// nothing, where the string alone would be no statement.
+    /// change, and a call, a new, a constructor initializer, or a primary constructor base the string would make
+    /// ambiguous, also returned by a lambda, async or not, in a member or a field initializer, whichever overload is
+    /// declared first; and a call that is the expression body of a method returning nothing, where the string alone
+    /// would be no statement.
     /// </summary>
     /// <param name="written">A member that must report nothing.</param>
     [Theory]
@@ -138,6 +148,14 @@ public sealed class InvariantInterpolationTests
     [InlineData("    public static object Run(string name, bool ready)\n    {\n        object value = ready ? string.Create(CultureInfo.InvariantCulture, $\"{name}\") : (IFormattable)1.5;\n\n        return value;\n    }")]
     [InlineData("    public static object Run(string name, bool ready)\n    {\n        return Pick(ready switch { true => string.Create(CultureInfo.InvariantCulture, $\"{name}\"), false => (IFormattable)1.5 });\n    }")]
     [InlineData("    public static object Run(string name)\n    {\n        return Pick(() => string.Create(CultureInfo.InvariantCulture, $\"{name}\"), 1);\n    }")]
+    [InlineData("    public static object Run(string name)\n    {\n        return Choose(() => string.Create(CultureInfo.InvariantCulture, $\"{name}\"));\n    }")]
+    [InlineData("    public static object Run(string name)\n    {\n        return Prefer(() => string.Create(CultureInfo.InvariantCulture, $\"{name}\"));\n    }")]
+    [InlineData("    public static object Run(string name)\n    {\n        return Choose(() =>\n        {\n            return string.Create(CultureInfo.InvariantCulture, $\"{name}\");\n        });\n    }")]
+    [InlineData("    public static object Run(string name)\n    {\n        return Choose(async () =>\n        {\n            await Task.Yield();\n\n            return string.Create(CultureInfo.InvariantCulture, $\"{name}\");\n        });\n    }")]
+    [InlineData("    private static readonly string Label = Choose(() => string.Create(CultureInfo.InvariantCulture, $\"{Name}\"));")]
+    [InlineData("    public static object Run(string name)\n    {\n        return new Chooser(() => string.Create(CultureInfo.InvariantCulture, $\"{name}\"));\n    }")]
+    [InlineData("    public sealed class Derived : Chooser\n    {\n        public Derived(string name)\n            : base(() => string.Create(CultureInfo.InvariantCulture, $\"{name}\"))\n        {\n        }\n    }")]
+    [InlineData("    public sealed class Derived(string name) : Chooser(() => string.Create(CultureInfo.InvariantCulture, $\"{name}\"));")]
     [InlineData("    public sealed class Derived : Base\n    {\n        public Derived(string name)\n            : base(() =>\n            {\n                return string.Create(CultureInfo.InvariantCulture, $\"{name}\");\n            })\n        {\n        }\n    }")]
     [InlineData("    public sealed class Derived(string name) : Base(() =>\n    {\n        return string.Create(CultureInfo.InvariantCulture, $\"{name}\");\n    });")]
     [InlineData("    private static readonly string Label = Pick(() =>\n    {\n        return string.Create(CultureInfo.InvariantCulture, $\"{Name}\");\n    });")]
@@ -180,7 +198,8 @@ public sealed class InvariantInterpolationTests
     /// <summary>
     /// Verifies the string is written alone when its holes hold strings, enumerations, nullable ones included, a bool,
     /// a char, or a Guid, with format clauses kept, whether the call is a value, an argument, assigned to a discard,
-    /// split over lines, or names its arguments; where it is joined to a literal, joined to an interpolated string that
+    /// in a checked or null-forgiving expression, which binds as the call in it, split over lines, or names its
+    /// arguments; where it is joined to a literal, joined to an interpolated string that
     /// no handler overload can take, returned by a lambda or a local function, generic or not, passed to a local
     /// function, or a branch of a conditional or switch expression, none of which changes what a call around it binds
     /// to; that of two calls safe to unwrap only one at a time, whether in one statement or returned by one lambda, the
@@ -191,6 +210,8 @@ public sealed class InvariantInterpolationTests
     [Theory]
     [InlineData("return string.Create(CultureInfo.InvariantCulture, $\"{name} is ready\");", "return $\"{name} is ready\";")]
     [InlineData("return string.Create(CultureInfo.InvariantCulture, $\"ready\");", "return $\"ready\";")]
+    [InlineData("return checked(string.Create(CultureInfo.InvariantCulture, $\"{name} is ready\"));", "return checked($\"{name} is ready\");")]
+    [InlineData("return string.Create(CultureInfo.InvariantCulture, $\"{name} is ready\")!;", "return $\"{name} is ready\"!;")]
     [InlineData("return string.Create(CultureInfo.InvariantCulture, $\"{day} or {rest}\");", "return $\"{day} or {rest}\";")]
     [InlineData("return string.Create(CultureInfo.InvariantCulture, $\"{ready} {letter} {identifier:N}\");",
         "return $\"{ready} {letter} {identifier:N}\";")]

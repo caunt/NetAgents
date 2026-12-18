@@ -26,11 +26,19 @@ public sealed class LiteralConcatenationTests
         + "    private static string Pick(Func<IFormattable> make, long count)\n    {\n        return \"formattable\";\n    }\n\n"
         + "    private static string Pick(Func<Task<object>> make)\n    {\n        return \"object\";\n    }\n\n"
         + "    private static string Pick(Func<Task<IFormattable>> make)\n    {\n        return \"formattable\";\n    }\n\n"
+        + "    private static string Choose(Func<IComparable> make)\n    {\n        return \"comparable\";\n    }\n\n"
+        + "    private static string Choose(Func<IFormattable> make)\n    {\n        return \"formattable\";\n    }\n\n"
+        + "    private static string Choose(Func<Task<IComparable>> make)\n    {\n        return \"comparable\";\n    }\n\n"
+        + "    private static string Choose(Func<Task<IFormattable>> make)\n    {\n        return \"formattable\";\n    }\n\n"
+        + "    private static string Prefer(Func<IFormattable> make)\n    {\n        return \"formattable\";\n    }\n\n"
+        + "    private static string Prefer(Func<IComparable> make)\n    {\n        return \"comparable\";\n    }\n\n"
         + "    public sealed class Bag : System.Collections.IEnumerable\n    {\n        public void Add(object item)\n        {\n        }\n\n"
         + "        public void Add(IFormattable item)\n        {\n        }\n\n"
         + "        public System.Collections.IEnumerator GetEnumerator() => throw new NotSupportedException();\n    }\n\n"
         + "    public class Base\n    {\n        public Base(Func<object> make)\n        {\n        }\n\n"
         + "        public Base(Func<IFormattable> make)\n        {\n        }\n    }\n\n"
+        + "    public class Chooser\n    {\n        public Chooser(Func<IComparable> make)\n        {\n        }\n\n"
+        + "        public Chooser(Func<IFormattable> make)\n        {\n        }\n    }\n\n"
         + "    public readonly record struct Route(string Kind)\n    {\n"
         + "        public static Route operator /(Route left, object right) => new(\"object\");\n\n"
         + "        public static Route operator /(Route left, IFormattable right) => new(\"formattable\");\n    }\n}\n";
@@ -58,9 +66,11 @@ public sealed class LiteralConcatenationTests
     /// not, in a member returning object, a field initializer, or a constructor initializer, a conditional with an
     /// IFormattable branch, whose type the string would change, a switch expression with an IFormattable arm passed to
     /// a method, an addition of interpolated strings and an argument passed to a method taking an interpolated string
-    /// handler, a collection initializer's Add, an operator, and a call the string would make ambiguous; and a merge
-    /// passed as an argument to anything but a method call or a new that names its type, which the rule never reported:
-    /// an indexer key, a target-typed new, a constructor initializer, an attribute, or a tuple.
+    /// handler, a collection initializer's Add, an operator, and a call, a new, a constructor initializer, or a primary
+    /// constructor base the string would make ambiguous, also returned by a lambda, async or not, in a member or a field
+    /// initializer, whichever overload is declared first; and a merge passed as an argument to anything but a method
+    /// call or a new that names its type, which the rule never reported: an indexer key, a target-typed new, a
+    /// constructor initializer, an attribute, or a tuple.
     /// </summary>
     /// <param name="written">A member that must report nothing.</param>
     [Theory]
@@ -77,6 +87,14 @@ public sealed class LiteralConcatenationTests
     [InlineData("    private static readonly string Label = Pick(() => $\"{Name}\" + \"!\");")]
     [InlineData("    public sealed class Derived : Base\n    {\n        public Derived(string name)\n            : base(() => $\"{name}\" + \"!\")\n        {\n        }\n    }")]
     [InlineData("    public static object Run(string name)\n    {\n        return Pick(() => $\"{name}\" + \"!\", 1);\n    }")]
+    [InlineData("    public static object Run(string name)\n    {\n        return Choose(() => $\"{name}\" + \"!\");\n    }")]
+    [InlineData("    public static object Run(string name)\n    {\n        return Prefer(() => $\"{name}\" + \"!\");\n    }")]
+    [InlineData("    public static object Run(string name)\n    {\n        return Choose(() =>\n        {\n            return $\"{name}\" + \"!\";\n        });\n    }")]
+    [InlineData("    public static object Run(string name)\n    {\n        return Choose(async () =>\n        {\n            await Task.Yield();\n\n            return $\"{name}\" + \"!\";\n        });\n    }")]
+    [InlineData("    private static readonly string Label = Choose(() => $\"{Name}\" + \"!\");")]
+    [InlineData("    public static object Run(string name)\n    {\n        return new Chooser(() => $\"{name}\" + \"!\");\n    }")]
+    [InlineData("    public sealed class Derived : Chooser\n    {\n        public Derived(string name)\n            : base(() => $\"{name}\" + \"!\")\n        {\n        }\n    }")]
+    [InlineData("    public sealed class Derived(string name) : Chooser(() => $\"{name}\" + \"!\");")]
     [InlineData("    public static object Run(string name, int count)\n    {\n        System.Collections.Generic.Dictionary<string, int> counts = new();\n\n        counts[$\"{name}\" + \"!\"] = count;\n\n        return counts;\n    }")]
     [InlineData("    public static object Run(string name)\n    {\n        System.Text.StringBuilder builder = new($\"{name}\" + \"!\");\n\n        return builder;\n    }")]
     [InlineData("    public class Named\n    {\n        public Named(string name)\n        {\n        }\n    }\n\n    public sealed class Derived : Named\n    {\n        public Derived(string name)\n            : base($\"{name}\" + \"!\")\n        {\n        }\n    }")]
@@ -119,8 +137,9 @@ public sealed class LiteralConcatenationTests
 
     /// <summary>
     /// Verifies literals and interpolated strings merge with their escapes and holes as written, braces from a literal
-    /// doubled inside an interpolated string, every piece of a longer run, an argument, and the leading pieces of an
-    /// addition that goes on with another operand.
+    /// doubled inside an interpolated string, every piece of a longer run, an argument, the leading pieces of an
+    /// addition that goes on with another operand, and pieces in a checked or null-forgiving expression, which binds
+    /// as the string in it.
     /// </summary>
     /// <param name="written">The statements as written.</param>
     /// <param name="expected">The statements after the fix.</param>
@@ -132,6 +151,8 @@ public sealed class LiteralConcatenationTests
     [InlineData("return Print($\"{name}\" + $\" and {count}\");", "return Print($\"{name} and {count}\");")]
     [InlineData("return \"count: \" + \"total \" + count;", "return \"count: total \" + count;")]
     [InlineData("return $\"{name}\" + \"!\";", "return $\"{name}!\";")]
+    [InlineData("return checked($\"{name}\" + \"!\");", "return checked($\"{name}!\");")]
+    [InlineData("return ($\"{name}\" + \"!\")!;", "return ($\"{name}!\")!;")]
     public async Task WritesPiecesAsOneString(string written, string expected)
     {
         Assert.Equal(Wrap(expected), await CodeFixTestHarness.FixLiteralConcatenations(Wrap(written), fixAll: true));

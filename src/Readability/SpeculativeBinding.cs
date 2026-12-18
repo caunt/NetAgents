@@ -98,9 +98,11 @@ internal static class SpeculativeBinding
         return acquired ? speculative : null;
     }
 
-    // Whether the anchor converts as it did with these nodes rewritten together: each rewrite as the node it replaces
-    // did, and every expression around one of them. A call around one of them that binds to another method,
-    // constructor, indexer, or operator converts the expression it is passed differently, so this covers them too.
+    // Whether the anchor binds as it did with these nodes rewritten together: each rewrite converts as the node it
+    // replaces did, every expression around one of them converts as before, and every call around one of them that
+    // bound to something still does. A call that binds to another method, constructor, indexer, or operator converts
+    // the expression it is passed differently; one a rewrite makes ambiguous binds to nothing, though the compiler may
+    // leave every type as it was.
     private static bool BindAlike(SyntaxNode anchor, Dictionary<SyntaxNode, ExpressionSyntax> rewrites, SemanticModel model, CancellationToken cancellationToken)
     {
         SyntaxNode[] written = [.. rewrites.Keys];
@@ -139,9 +141,13 @@ internal static class SpeculativeBinding
 
             if (now is not null && !ConvertsAlike(node, now, model, speculative, cancellationToken))
                 return false;
+
+            if (now is not null && !StaysBound(node, now, model, speculative, cancellationToken))
+                return false;
         }
 
-        return true;
+        // A constructor initializer, a primary constructor base, and an attribute call a constructor themselves.
+        return StaysBound(anchor, rewritten, model, speculative, cancellationToken);
     }
 
     // Whether the compiler binds this node again on its own where it stands: a statement in a member body does, but a
@@ -245,6 +251,21 @@ internal static class SpeculativeBinding
         return written is INamedTypeSymbol { IsGenericType: true } named
             && rebound is INamedTypeSymbol { IsGenericType: true } constructed
             && IsSameConstruction(named, constructed);
+    }
+
+    // Whether a node that bound to a symbol still binds to one; a call left with no overload that applies, or with
+    // two that apply equally, binds to none.
+    private static bool StaysBound(SyntaxNode written, SyntaxNode rewritten, SemanticModel model, SemanticModel speculative, CancellationToken cancellationToken)
+    {
+        // These bind as the expression in them, which may be a rewrite, a string that binds to nothing.
+        if (written is ParenthesizedExpressionSyntax or CheckedExpressionSyntax)
+            return true;
+
+        if (written.IsKind(SyntaxKind.SuppressNullableWarningExpression))
+            return true;
+
+        return model.GetSymbolInfo(written, cancellationToken).Symbol is null
+            || speculative.GetSymbolInfo(rewritten, cancellationToken).Symbol is not null;
     }
 
     // The rewrites a rule makes in each anchor it has checked, and whether the compiler binds a node again on its own,

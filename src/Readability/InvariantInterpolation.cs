@@ -22,9 +22,10 @@ namespace NetAgents.Analyzers.Readability;
 /// <para>
 /// An interpolated string converts where a string does not: to an interpolated string handler, alone or as an
 /// addition of nothing but interpolated strings, and to <c>IFormattable</c>. A method, a constructor, an indexer, or an
-/// operator it is passed to, directly or as what a lambda returns, may then be another one. So the string must leave
-/// every expression around it converting to the same type as before, together with the strings unwrapped before it in
-/// the same anchor: the node the compiler binds again on its own around the call. A call holding a comment outside the
+/// operator it is passed to, directly or as what a lambda returns, may then be another one, or none where the call
+/// becomes ambiguous. So the string must leave every expression around it converting to the same type as before and
+/// every call around it bound, together with the strings unwrapped before it in the same anchor: the node the compiler
+/// binds again on its own around the call. A call holding a comment outside the
 /// string is left alone, because the comment would be lost, and so is a call whose value is thrown away, because the
 /// string alone is no statement.
 /// </para>
