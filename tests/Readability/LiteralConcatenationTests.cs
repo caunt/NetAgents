@@ -79,7 +79,9 @@ public sealed class LiteralConcatenationTests
     /// a method, an addition of interpolated strings and an argument passed to a method taking an interpolated string
     /// handler, a handler that also converts from a string, which would take the merged string through its own
     /// conversion, as an argument, a params argument, an operand, a variable, an element of a collection or an array,
-    /// or what an iterator yields, a collection initializer's Add, an operator, and a call, a new, a constructor
+    /// or what an iterator yields, an addition of interpolated strings passed to a handler whose texts would meet where
+    /// the pieces join, also across an empty piece, which the handler would take in one call instead of two, a
+    /// collection initializer's Add, an operator, and a call, a new, a constructor
     /// initializer, or a primary constructor base the string would make ambiguous, also returned by a lambda, async or
     /// not, in a member or a field initializer, whichever overload is declared first, and returned by a lambda as a
     /// string to a call that would become ambiguous; and a merge passed as an argument to anything but a method call or
@@ -122,6 +124,8 @@ public sealed class LiteralConcatenationTests
     [InlineData("    public class Named\n    {\n        public Named(string name)\n        {\n        }\n    }\n\n    public sealed class Derived : Named\n    {\n        public Derived(string name)\n            : base($\"{name}\" + \"!\")\n        {\n        }\n    }")]
     [InlineData("    private const string Prefix = \"old\";\n\n    [Obsolete($\"{Prefix}\" + \"!\")]\n    public static void Run()\n    {\n    }")]
     [InlineData("    public static object Run(string name, int count)\n    {\n        (string, int) pair = ($\"{name}\" + \"!\", count);\n\n        return pair;\n    }")]
+    [InlineData("    public static object Run(string name)\n    {\n        return Write($\"{name}x\" + $\"y{name}\");\n    }")]
+    [InlineData("    public static object Run(string name)\n    {\n        return Write($\"{name}x\" + $\"\" + $\"y{name}\");\n    }")]
     public async Task KeepsWhatTheStringWouldConvertTo(string written)
     {
         string source = Type.Replace(oldValue: "MEMBER", written, StringComparison.Ordinal);
@@ -219,10 +223,10 @@ public sealed class LiteralConcatenationTests
     /// with one overload inside a lambda passed to an overloaded one, returned by a lambda whose delegate type is
     /// written out, in a lambda in a field initializer, in an attribute argument, in a parameter's default value, of a
     /// method or a record, and as a handler that also converts from a string, where every piece is an interpolated
-    /// string the handler takes the same way, and as what a generic local function returns, a type built with its type
-    /// parameter that converts from a string the same way before and after; and that of two merges that change a
-    /// binding only together, the first is made and the second is left alone, also in the hole of a merge left alone or
-    /// made.
+    /// string and a hole stands where the pieces join, so the handler is called the same way, and as what a generic
+    /// local function returns, a type built with its type parameter that converts from a string the same way before and
+    /// after; and that of two merges that change a binding only together, the first is made and the second is left
+    /// alone, also in the hole of a merge left alone or made.
     /// </summary>
     /// <param name="written">The member as written.</param>
     /// <param name="expected">The member after the fix.</param>

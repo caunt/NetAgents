@@ -217,6 +217,30 @@ internal static class LiteralConcatenation
         };
     }
 
+    // Whether the merge would hand a handler two texts in one call. An addition of interpolated strings converts to a
+    // handler as one string, which takes each text and hole in turn, so two texts that meet where the pieces join would
+    // reach it as one text, though every type stays the same.
+    private static bool JoinsHandlerTexts(BinaryExpressionSyntax top, List<ExpressionSyntax> pieces, SemanticModel model, CancellationToken cancellationToken)
+    {
+        if (!model.GetConversion(top, cancellationToken).IsInterpolatedStringHandler)
+            return false;
+
+        bool text = false;
+
+        foreach (InterpolatedStringExpressionSyntax piece in pieces.OfType<InterpolatedStringExpressionSyntax>())
+        {
+            foreach (InterpolatedStringContentSyntax content in piece.Contents)
+            {
+                if (text && content is InterpolatedStringTextSyntax)
+                    return true;
+
+                text = content is InterpolatedStringTextSyntax;
+            }
+        }
+
+        return false;
+    }
+
     // The one string a run merges into, an interpolated one only where a call it is passed to keeps its method; whether
     // every expression around it converts as before is checked with the other merges of its anchor.
     private static ExpressionSyntax? Merge(BinaryExpressionSyntax top, SemanticModel model, CancellationToken cancellationToken)
@@ -232,7 +256,10 @@ internal static class LiteralConcatenation
         bool interpolated = pieces.Exists(static piece => piece is InterpolatedStringExpressionSyntax);
         ExpressionSyntax? merged = interpolated ? MergeInterpolated(pieces) : MergeLiterals(pieces);
 
-        return merged is null || (interpolated && !SpeculativeBinding.KeepsBinding(top, merged, model, cancellationToken))
+        if (merged is null || (interpolated && JoinsHandlerTexts(top, pieces, model, cancellationToken)))
+            return null;
+
+        return interpolated && !SpeculativeBinding.KeepsBinding(top, merged, model, cancellationToken)
             ? null
             : merged.WithTriviaFrom(top);
     }
