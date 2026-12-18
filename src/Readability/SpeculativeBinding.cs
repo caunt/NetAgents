@@ -394,55 +394,114 @@ internal static class SpeculativeBinding
             return _alone.GetOrAdd(node, checkedNode => BindAlike(anchor, alone, model, cancellationToken)) ? rewrite : null;
         }
 
-        // The outermost rewrites of an anchor that are made: all of them at once where they convert alike together and
-        // the first does alone, which takes two bindings however many there are; the first alone is where a fix of one
-        // diagnostic starts. Otherwise they are made in the order written, each only while the anchor converts alike
-        // with it and with those made before it: two rewrites safe one at a time can still make an addition that
-        // converts to a handler.
+        // The outermost rewrites made, without those that hold any of these rewrites, and these rewrites.
+        private static Dictionary<SyntaxNode, ExpressionSyntax> Apart(Dictionary<SyntaxNode, ExpressionSyntax> made, List<KeyValuePair<TNode, ExpressionSyntax>> rewrites)
+        {
+            Dictionary<SyntaxNode, ExpressionSyntax> together = [];
+
+            foreach (KeyValuePair<SyntaxNode, ExpressionSyntax> outer in made)
+            {
+                if (!rewrites.Exists(pair => Holds(outer.Key, pair.Key)))
+                    together[outer.Key] = outer.Value;
+            }
+
+            foreach (KeyValuePair<TNode, ExpressionSyntax> pair in rewrites)
+                together[pair.Key] = pair.Value;
+
+            return together;
+        }
+
+        // Keeps the rewrites of one level that convert alike apart from the rewrites that hold them, together with the
+        // outermost made elsewhere: all at once where the level does, otherwise each on its own.
+        private static void KeepNested(SyntaxNode anchor,
+            List<KeyValuePair<TNode, ExpressionSyntax>> level,
+            Dictionary<SyntaxNode, ExpressionSyntax> made,
+            Dictionary<TNode, ExpressionSyntax> kept,
+            SemanticModel model,
+            CancellationToken cancellationToken)
+        {
+            bool together = BindAlike(anchor, Apart(made, level), model, cancellationToken);
+
+            foreach (KeyValuePair<TNode, ExpressionSyntax> pair in level)
+            {
+                if (together || BindAlike(anchor, Apart(made, rewrites: [pair]), model, cancellationToken))
+                    kept[pair.Key] = pair.Value;
+            }
+        }
+
+        // The outermost rewrites of an anchor that are made, in the order written, each only while the anchor converts
+        // alike with it and with those made before it: two rewrites safe one at a time can still make an addition that
+        // converts to a handler. A run that converts alike with those made before it is made at once, and one that does
+        // not is halved, so making all of them takes one binding, and leaving k of n unmade about k times the logarithm
+        // of n. The first made must convert alike alone too, since a fix of one diagnostic starts there; where it does
+        // not, which no input is known to cause, they are made one at a time instead.
         private static Dictionary<SyntaxNode, ExpressionSyntax> MakeOutermost(SyntaxNode anchor,
             List<KeyValuePair<TNode, ExpressionSyntax>> outermost,
             SemanticModel model,
             CancellationToken cancellationToken)
         {
-            Dictionary<SyntaxNode, ExpressionSyntax> all = [];
-
-            foreach (KeyValuePair<TNode, ExpressionSyntax> pair in outermost)
-                all[pair.Key] = pair.Value;
-
-            if (all.Count == 0)
-                return all;
-
-            bool together = BindAlike(anchor, all, model, cancellationToken);
-
-            if (all.Count == 1)
-                return together ? all : [];
-
-            Dictionary<SyntaxNode, ExpressionSyntax> first = [];
-
-            first[outermost[index: 0].Key] = outermost[index: 0].Value;
-
-            if (together && BindAlike(anchor, first, model, cancellationToken))
-                return all;
-
-            // A first rewrite that converts differently alone is skipped without binding it again.
             Dictionary<SyntaxNode, ExpressionSyntax> made = [];
 
-            for (int index = together ? 1 : 0; index < outermost.Count; index++)
-            {
-                Dictionary<SyntaxNode, ExpressionSyntax> trial = new(made);
+            MakeRun(anchor, outermost, made, model, cancellationToken);
 
-                trial[outermost[index].Key] = outermost[index].Value;
+            KeyValuePair<TNode, ExpressionSyntax> first = outermost.Find(pair => made.ContainsKey(pair.Key));
+
+            if (made.Count < 2 || BindAlike(anchor, Apart(made: [], rewrites: [first]), model, cancellationToken))
+                return made;
+
+            made.Clear();
+
+            foreach (KeyValuePair<TNode, ExpressionSyntax> pair in outermost)
+            {
+                Dictionary<SyntaxNode, ExpressionSyntax> trial = new(made)
+                {
+                    [pair.Key] = pair.Value
+                };
 
                 if (BindAlike(anchor, trial, model, cancellationToken))
-                    made[outermost[index].Key] = outermost[index].Value;
+                    made[pair.Key] = pair.Value;
             }
 
             return made;
         }
 
+        // Makes the rewrites of this run that convert alike with those made before them: all at once where they do
+        // together, otherwise each half in turn.
+        private static void MakeRun(SyntaxNode anchor,
+            List<KeyValuePair<TNode, ExpressionSyntax>> run,
+            Dictionary<SyntaxNode, ExpressionSyntax> made,
+            SemanticModel model,
+            CancellationToken cancellationToken)
+        {
+            if (run.Count == 0)
+                return;
+
+            Dictionary<SyntaxNode, ExpressionSyntax> trial = new(made);
+
+            foreach (KeyValuePair<TNode, ExpressionSyntax> pair in run)
+                trial[pair.Key] = pair.Value;
+
+            if (BindAlike(anchor, trial, model, cancellationToken))
+            {
+                foreach (KeyValuePair<TNode, ExpressionSyntax> pair in run)
+                    made[pair.Key] = pair.Value;
+
+                return;
+            }
+
+            if (run.Count == 1)
+                return;
+
+            int half = run.Count / 2;
+
+            MakeRun(anchor, run.GetRange(index: 0, half), made, model, cancellationToken);
+            MakeRun(anchor, run.GetRange(half, run.Count - half), made, model, cancellationToken);
+        }
+
         // The rewrites checked in this anchor that the rule makes: the outermost as MakeOutermost makes them, and each
         // rewrite in a hole of another checked apart from it, together with the outermost made elsewhere, because the
-        // hole takes a string from either, so neither changes what stands around the other.
+        // hole takes a string from either, so neither changes what stands around the other. Rewrites held by as many
+        // others form a level, none of which holds another, so a level is checked at once.
         private Dictionary<TNode, ExpressionSyntax> Check(SyntaxNode anchor, SemanticModel model, CancellationToken cancellationToken)
         {
             List<KeyValuePair<TNode, ExpressionSyntax>> found = FindCandidates(anchor, model, cancellationToken);
@@ -450,27 +509,17 @@ internal static class SpeculativeBinding
             Dictionary<SyntaxNode, ExpressionSyntax> made = MakeOutermost(anchor, outermost, model, cancellationToken);
             Dictionary<TNode, ExpressionSyntax> kept = [];
 
-            foreach (KeyValuePair<TNode, ExpressionSyntax> pair in found)
+            foreach (KeyValuePair<TNode, ExpressionSyntax> pair in outermost)
             {
                 if (made.ContainsKey(pair.Key))
-                {
-                    kept[pair.Key] = pair.Value;
-
-                    continue;
-                }
-
-                // An outermost rewrite left unmade stays so.
-                if (!found.Exists(other => Holds(other.Key, pair.Key)))
-                    continue;
-
-                Dictionary<SyntaxNode, ExpressionSyntax> together = made.Where(outer => !Holds(outer.Key, pair.Key))
-                    .ToDictionary(static outer => outer.Key, static outer => outer.Value);
-
-                together[pair.Key] = pair.Value;
-
-                if (BindAlike(anchor, together, model, cancellationToken))
                     kept[pair.Key] = pair.Value;
             }
+
+            IEnumerable<IGrouping<int, KeyValuePair<TNode, ExpressionSyntax>>> levels = found.Where(pair => found.Exists(other => Holds(other.Key, pair.Key)))
+                .GroupBy(pair => found.Count(other => Holds(other.Key, pair.Key)));
+
+            foreach (IGrouping<int, KeyValuePair<TNode, ExpressionSyntax>> level in levels)
+                KeepNested(anchor, level: [.. level], made, kept, model, cancellationToken);
 
             return kept;
         }
