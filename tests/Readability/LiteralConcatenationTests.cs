@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 
 using Microsoft.CodeAnalysis;
 
+using NetAgents.Analyzers.CodeFixes.Readability;
 using NetAgents.Analyzers.Readability;
 using NetAgents.Analyzers.Tests.Infrastructure;
 
@@ -144,10 +145,26 @@ public sealed class LiteralConcatenationTests
     }
 
     /// <summary>
+    /// Verifies the fix for one merge of a group is offered and made by itself, the others left as written.
+    /// </summary>
+    [Fact]
+    public async Task WritesOneMergeOfSeveral()
+    {
+        string written = Wrap(statements: "return Print($\"{name}\" + \"!\") + Print($\"{count}\" + \"?\");");
+
+        string rewritten = await CodeFixTestHarness.FixDiagnostic(written,
+            new LiteralConcatenationAnalyzer(),
+            new LiteralConcatenationCodeFixProvider(),
+            position: 1);
+
+        Assert.Equal(Wrap(statements: "return Print($\"{name}\" + \"!\") + Print($\"{count}?\");"), rewritten);
+    }
+
+    /// <summary>
     /// Verifies literals and interpolated strings merge with their escapes and holes as written, braces from a literal
     /// doubled inside an interpolated string, every piece of a longer run, an argument, the leading pieces of an
-    /// addition that goes on with another operand, and pieces in a checked or null-forgiving expression, which binds
-    /// as the string in it.
+    /// addition that goes on with another operand, pieces in a checked or null-forgiving expression, which binds as the
+    /// string in it, and a run in a hole of another, which Fix All merges before the run around it.
     /// </summary>
     /// <param name="written">The statements as written.</param>
     /// <param name="expected">The statements after the fix.</param>
@@ -161,6 +178,7 @@ public sealed class LiteralConcatenationTests
     [InlineData("return $\"{name}\" + \"!\";", "return $\"{name}!\";")]
     [InlineData("return checked($\"{name}\" + \"!\");", "return checked($\"{name}!\");")]
     [InlineData("return ($\"{name}\" + \"!\")!;", "return ($\"{name}!\")!;")]
+    [InlineData("return $\"{$\"{name}\" + \"a\"}\" + \"!\";", "return $\"{$\"{name}a\"}!\";")]
     public async Task WritesPiecesAsOneString(string written, string expected)
     {
         Assert.Equal(Wrap(expected), await CodeFixTestHarness.FixLiteralConcatenations(Wrap(written), fixAll: true));

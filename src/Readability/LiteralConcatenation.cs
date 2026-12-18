@@ -56,6 +56,34 @@ internal static class LiteralConcatenation
             : Merge(top, model, cancellationToken);
     }
 
+    // The one string this run becomes in a fix of its diagnostic by itself, without the other merges of its anchor, or
+    // nothing when it is no such run or the merge alone could change what the code does.
+    public static ExpressionSyntax? GetMergedAlone(BinaryExpressionSyntax top,
+        SemanticModel model,
+        SpeculativeBinding.Checks<BinaryExpressionSyntax> checks,
+        CancellationToken cancellationToken)
+    {
+        return HasInterpolatedPiece(top)
+            ? checks.GetRewriteAlone(top, model, cancellationToken)
+            : Merge(top, model, cancellationToken);
+    }
+
+    // The one string a run already found to merge becomes from its pieces as they now stand. Fix All merges a run in a
+    // hole of another first, so the run around it is merged with that string in its hole.
+    public static ExpressionSyntax Remerge(BinaryExpressionSyntax run)
+    {
+        List<ExpressionSyntax>? pieces = GetPieces(run);
+
+        if (pieces is null)
+            return run;
+
+        ExpressionSyntax? merged = pieces.Exists(static piece => piece is InterpolatedStringExpressionSyntax)
+            ? MergeInterpolated(pieces)
+            : MergeLiterals(pieces);
+
+        return merged?.WithTriviaFrom(run) ?? run;
+    }
+
     // A longer run continues through the addition this one is the left side of.
     private static bool ContinuesRun(BinaryExpressionSyntax top)
     {

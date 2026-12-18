@@ -20,9 +20,9 @@ namespace NetAgents.Analyzers.CodeFixes.Readability;
 /// </summary>
 /// <remarks>
 /// The string keeps every hole as written and takes the call's place, and is offered only while the analyzer's check
-/// still holds against the current text. Fix All checks the reported calls again on each pass, those of one anchor
-/// together, as the analyzer does, and writes a call inside another in a later pass, since a string is taken from its
-/// call as written.
+/// still holds against the current text and the string keeps every binding by itself. Fix All checks the reported calls
+/// again on each pass, those of one anchor together, as the analyzer does, and writes a call inside another in a later
+/// pass, since a string is taken from its call as written.
 /// </remarks>
 [ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(InvariantInterpolationCodeFixProvider))]
 [Shared]
@@ -60,7 +60,7 @@ public sealed class InvariantInterpolationCodeFixProvider : CodeFixProvider
             if (root.FindNode(diagnostic.Location.SourceSpan, getInnermostNodeForTie: true) is not InvocationExpressionSyntax call)
                 continue;
 
-            ExpressionSyntax? text = checks.GetRewrite(call, model, context.CancellationToken);
+            ExpressionSyntax? text = checks.GetRewriteAlone(call, model, context.CancellationToken);
 
             if (text is null)
                 continue;

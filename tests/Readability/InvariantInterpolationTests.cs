@@ -4,6 +4,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
+using NetAgents.Analyzers.CodeFixes.Readability;
 using NetAgents.Analyzers.Readability;
 using NetAgents.Analyzers.Tests.Infrastructure;
 
@@ -201,6 +202,22 @@ public sealed class InvariantInterpolationTests
         Diagnostic[] reported = await AnalyzerTestHarness.Analyze(new InvariantInterpolationAnalyzer(), written);
 
         Assert.Equal(expected: 2, reported.Length);
+    }
+
+    /// <summary>
+    /// Verifies the fix for one call of a group is offered and made by itself, the others left as written.
+    /// </summary>
+    [Fact]
+    public async Task WritesOneStringOfSeveral()
+    {
+        string written = Wrap(statements: "return Print(string.Create(CultureInfo.InvariantCulture, $\"{name}\")) + Print(string.Create(CultureInfo.InvariantCulture, $\"{day}\"));");
+
+        string rewritten = await CodeFixTestHarness.FixDiagnostic(written,
+            new InvariantInterpolationAnalyzer(),
+            new InvariantInterpolationCodeFixProvider(),
+            position: 1);
+
+        Assert.Equal(Wrap(statements: "return Print(string.Create(CultureInfo.InvariantCulture, $\"{name}\")) + Print($\"{day}\");"), rewritten);
     }
 
     /// <summary>

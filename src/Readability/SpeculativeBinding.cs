@@ -341,8 +341,13 @@ internal static class SpeculativeBinding
     public sealed class Checks<TNode>(Func<TNode, SemanticModel, CancellationToken, ExpressionSyntax?> rewrite)
         where TNode : SyntaxNode
     {
+        // What the checks found: whether a rewrite converts alike alone, what each anchor makes, and whether the
+        // compiler binds a node again on its own.
+        private readonly ConcurrentDictionary<TNode, bool> _alone = new();
         private readonly ConcurrentDictionary<SyntaxNode, Dictionary<TNode, ExpressionSyntax>> _anchors = new();
         private readonly ConcurrentDictionary<SyntaxNode, bool> _bindable = new();
+
+        // The rule's rewrite, and what it made of each node.
         private readonly Func<TNode, SemanticModel, CancellationToken, ExpressionSyntax?> _rewrite = rewrite;
         private readonly ConcurrentDictionary<TNode, ExpressionSyntax> _rewrites = new();
 
@@ -365,6 +370,28 @@ internal static class SpeculativeBinding
                 checkedAnchor => Check(checkedAnchor, model, cancellationToken));
 
             return kept.TryGetValue(node, out ExpressionSyntax? made) ? made : null;
+        }
+
+        // What the rule makes of this node in a fix of this diagnostic by itself, without the other rewrites made in its
+        // anchor: the rewrite made there, where it also converts alike alone. A string only adds conversions, so no
+        // rewrite is known that keeps every binding together with others but not alone; checking it alone makes sure.
+        public ExpressionSyntax? GetRewriteAlone(TNode node, SemanticModel model, CancellationToken cancellationToken)
+        {
+            ExpressionSyntax? rewrite = GetRewrite(node, model, cancellationToken);
+
+            if (rewrite is null || StandsAsString(node, model, cancellationToken))
+                return rewrite;
+
+            SyntaxNode? anchor = FindCheckedAnchor(node, model);
+
+            if (anchor is null)
+                return null;
+
+            Dictionary<SyntaxNode, ExpressionSyntax> alone = [];
+
+            alone[node] = rewrite;
+
+            return _alone.GetOrAdd(node, checkedNode => BindAlike(anchor, alone, model, cancellationToken)) ? rewrite : null;
         }
 
         // The outermost rewrites of an anchor that are made: all of them at once where they convert alike together and

@@ -100,6 +100,34 @@ internal static class CodeFixTestHarness
         return await Fix(source, new DelegateCreationAnalyzer(), new DelegateCreationCodeFixProvider(), fixAll).ConfigureAwait(continueOnCapturedContext: false);
     }
 
+    // The text after the one fix offered for the diagnostic at this position among those reported, in the order
+    // written, applied by itself.
+    public static async Task<string> FixDiagnostic(string source, DiagnosticAnalyzer analyzer, CodeFixProvider provider, int position)
+    {
+        using AdhocWorkspace workspace = new();
+
+        Document document = CreateDocument(workspace, source);
+        Diagnostic[] diagnostics = [.. await GetDiagnostics(document, analyzer).ConfigureAwait(continueOnCapturedContext: false)];
+        List<CodeAction> actions = [];
+
+        Array.Sort(diagnostics, static (left, right) => left.Location.SourceSpan.Start - right.Location.SourceSpan.Start);
+
+        await provider.RegisterCodeFixesAsync(new CodeFixContext(document, diagnostics[position], (action, associatedDiagnostics) => actions.Add(action), CancellationToken.None))
+            .ConfigureAwait(continueOnCapturedContext: false);
+
+        CodeAction fix = Assert.Single(actions);
+
+        ImmutableArray<CodeActionOperation> operations = await fix.GetOperationsAsync(CancellationToken.None)
+            .ConfigureAwait(continueOnCapturedContext: false);
+
+        ApplyChangesOperation changes = Assert.Single(operations.OfType<ApplyChangesOperation>());
+        Document? changedDocument = changes.ChangedSolution.GetDocument(document.Id);
+
+        Assert.NotNull(changedDocument);
+
+        return await DocumentText.Read(changedDocument).ConfigureAwait(continueOnCapturedContext: false);
+    }
+
     public static async Task<string> FixDocumentationProse(string source)
     {
         return await Fix(source, new DocumentationProseAnalyzer(), new DocumentationProseCodeFixProvider(), fixAll: false)
