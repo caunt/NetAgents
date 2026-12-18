@@ -16,7 +16,6 @@ root=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
 cd "$root"
 
 pack=pack
-agents_blocks='working commits csharp head rules'
 # Checked only when they exist and already carry the rules section.
 optional='.gemini/styleguide.md .github/copilot-instructions.md .github/instructions/code-review.instructions.md .agents/rules/code-review.md'
 
@@ -98,6 +97,21 @@ for file in "$pack/REVIEW.md" "$pack/AGENTS.md" "$pack/AGENTS.commits.md" "$pack
   [ -f "$file" ] || { fail "$file is missing"; exit 1; }
 done
 
+# A pack file holds nothing but blocks: INSTALL.md copies it whole, and an update replaces blocks only, so text outside
+# them would reach a repository once and never change again.
+for file in "$pack/REVIEW.md" "$pack/AGENTS.md" "$pack/AGENTS.commits.md" "$pack/AGENTS.csharp.md"; do
+  stray=$(awk '
+    /^<!-- netagents-pack begin [a-z]+ -->$/ { inside = 1; next }
+    /^<!-- netagents-pack end [a-z]+ -->$/ { inside = 0; next }
+    !inside && NF { print FNR ": " $0; exit }' "$file")
+  [ -z "$stray" ] || fail "$file has text outside its blocks, line $stray"
+done
+
+# The blocks AGENTS.md carries, in order: the first block of pack/AGENTS.md, the blocks INSTALL.md inserts after it,
+# then the other blocks of pack/AGENTS.md.
+pack_agents=$(names "$pack/AGENTS.md")
+agents_blocks="${pack_agents%% *} $(names "$pack/AGENTS.commits.md") $(names "$pack/AGENTS.csharp.md") ${pack_agents#* }"
+
 copies=
 for file in $optional; do
   if [ -f "$file" ] && grep -q -x -F -- '<!-- netagents-pack begin head -->' "$file"; then copies="$copies $file"; fi
@@ -111,7 +125,10 @@ if [ "${1:-}" = --write ]; then
   for file in REVIEW-NOTICE.md CLAUDE.md GEMINI.md; do cp "$pack/$file" "$file"; done
 fi
 
-# REVIEW.md is the pack's, with only the repository rules added.
+# REVIEW.md is the pack's, with only the repository rules added. A block the pack gained is added by hand, where
+# INSTALL.md puts it; --write only copies the blocks a file already has.
+[ "$(names REVIEW.md)" = "$(names "$pack/REVIEW.md")" ] ||
+  fail "REVIEW.md carries the blocks '$(names REVIEW.md)'; $pack/REVIEW.md has '$(names "$pack/REVIEW.md")': add a missing block by hand"
 without_own REVIEW.md > "$work/review"
 if ! cmp -s "$pack/REVIEW.md" "$work/review"; then
   fail "REVIEW.md differs from $pack/REVIEW.md outside the repository rules (run with --write to copy the pack over):"
@@ -119,7 +136,8 @@ if ! cmp -s "$pack/REVIEW.md" "$work/review"; then
 fi
 
 # AGENTS.md carries every block, in order, each as the pack has it.
-[ "$(names AGENTS.md)" = "$agents_blocks" ] || fail "AGENTS.md carries the blocks '$(names AGENTS.md)'; expected '$agents_blocks'"
+[ "$(names AGENTS.md)" = "$agents_blocks" ] ||
+  fail "AGENTS.md carries the blocks '$(names AGENTS.md)'; the pack has '$agents_blocks': add a missing block by hand"
 for name in $agents_blocks; do
   : > "$work/pack-block"
   for file in "$pack/AGENTS.md" "$pack/AGENTS.commits.md" "$pack/AGENTS.csharp.md"; do
@@ -143,6 +161,12 @@ done
 for file in REVIEW-NOTICE.md CLAUDE.md GEMINI.md; do
   cmp -s "$pack/$file" "$file" 2>/dev/null || fail "$file differs from $pack/$file (run with --write)"
 done
+
+# The import lines INSTALL.md adds to a repository's own CLAUDE.md and GEMINI.md are the ones the pack's files hold.
+grep -q -x -F -- '@AGENTS.md' "$pack/CLAUDE.md" || fail "$pack/CLAUDE.md does not import @AGENTS.md"
+grep -q -x -F -- '@./AGENTS.md' "$pack/GEMINI.md" || fail "$pack/GEMINI.md does not import @./AGENTS.md"
+grep -q -F -- 'line `@AGENTS.md`' INSTALL.md || fail "INSTALL.md no longer adds the line @AGENTS.md"
+grep -q -F -- 'line `@./AGENTS.md`' INSTALL.md || fail "INSTALL.md no longer adds the line @./AGENTS.md"
 
 # Every adopted rule in the list has its details and its sources, in the same order. An adopted rule's ID starts
 # with R, E or S; a repository rule (N here) is stated in the list alone. A dagger after an ID marks a rule that
@@ -168,6 +192,10 @@ adopted '- **' marked REVIEW.md > "$work/marked-detailed"
 grep '\[TOB-' docs/review/TRACEABILITY.md 2>/dev/null | adopted '| ' '' - > "$work/marked-traced" || : > "$work/marked-traced"
 cmp -s "$work/marked-listed" "$work/marked-detailed" || fail "the rule list and the rule details of REVIEW.md mark different rules as share-alike"
 cmp -s "$work/marked-listed" "$work/marked-traced" || fail "the rules marked share-alike in REVIEW.md are not the rules docs/review/TRACEABILITY.md traces to that source"
+sed -n 's/.*the rules marked †, \(.*\), are licensed CC BY-SA 4\.0.*/\1/p' INSTALL.md | sed 's/ and /, /' | tr ',' '\n' |
+  tr -d ' ' | sed '/^$/d' > "$work/marked-reported"
+cmp -s "$work/marked-listed" "$work/marked-reported" ||
+  fail "the rules INSTALL.md's report names as CC BY-SA 4.0 are not the rules REVIEW.md marks share-alike"
 
 # Size limits the tools impose: see docs/review/SOURCES.md, "Size limits". They hold here, with this repository's
 # rules, and the room INSTALL.md promises every other repository for its own must still be there.

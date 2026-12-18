@@ -1,7 +1,7 @@
 <!-- netagents-pack begin intro -->
 # Code review guidelines
 
-Each rule is adopted from a published source, except the requirements and S2, which are the pack's own, and the repository rules. Text between `netagents-pack` comments is the NetAgents rule pack's: update it from the pack, not here.
+Each rule is adopted from a published source, except the requirements and S2, which are the pack's own, and the repository rules. Pack text runs from each `netagents-pack begin NAME` line to its `end NAME` line: update it from the pack.
 
 ## Requirements
 

@@ -1,7 +1,7 @@
 <!-- netagents-pack begin intro -->
 # Code review guidelines
 
-Each rule is adopted from a published source, except the requirements and S2, which are the pack's own, and the repository rules. Text between `netagents-pack` comments is the NetAgents rule pack's: update it from the pack, not here.
+Each rule is adopted from a published source, except the requirements and S2, which are the pack's own, and the repository rules. Pack text runs from each `netagents-pack begin NAME` line to its `end NAME` line: update it from the pack.
 
 ## Requirements
 
@@ -40,7 +40,7 @@ These are this repository's own rules. They win where they and the rules below d
   - build log text: rewritten file names, progress and error messages
   - the minimum SDK, and the frameworks the analyzers and the task target
   - what counts as generated code, and which Razor constructs are checked
-- N2 A strictness increase is intentional, not a compatibility defect, when it is recorded: the same change describes it in `docs/engineering-rules.md` or `README.md`, and its commit or pull-request title is marked breaking with `!`. When a review runs before a commit exists, the file update alone decides. An unrecorded change to a listed surface is still a finding. Versions here are date stamps, so a breaking change recorded this way meets R4.1's versioning requirement. R4.1's migration-path check still applies.
+- N2 A strictness increase is intentional, not a compatibility defect, when it is recorded: the same change describes it in `docs/engineering-rules.md` or a `README.md`, and its commit or pull-request title is marked breaking with `!`. When a review runs before a commit exists, the file update alone decides. An unrecorded change to a listed surface is still a finding. Versions here are date stamps, so a breaking change recorded this way meets R4.1's versioning requirement. R4.1's migration-path check still applies.
 - N3 A simpler alternative must never weaken what the package enforces on consumers' code: it must not relax an engineering rule of `docs/engineering-rules.md`, downgrade an error, disable enforcement or add a bypass. "Rule" here means those engineering rules, not the review rules of this file.
 - N4 For R2.4, a changed function is high-risk when a listed surface depends on what it does.
 
