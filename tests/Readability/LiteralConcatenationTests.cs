@@ -293,8 +293,9 @@ public sealed class LiteralConcatenationTests
     /// method or a record, and as a handler that also converts from a string, where every piece is an interpolated
     /// string and a hole stands where the pieces join, so the handler is called the same way, and as what a generic
     /// local function returns, a type built with its type parameter that converts from a string the same way before and
-    /// after; and that of two merges that change a binding only together, the first is made and the second is left
-    /// alone, also in the hole of a merge left alone or made.
+    /// after, and in a hole of a string a handler takes, which takes the hole's value and not its texts; and that of two
+    /// merges that change a binding only together, the first is made and the second is left alone, also in the hole of
+    /// a merge left alone or made.
     /// </summary>
     /// <param name="written">The member as written.</param>
     /// <param name="expected">The member after the fix.</param>
@@ -307,6 +308,8 @@ public sealed class LiteralConcatenationTests
         "    private static readonly Func<string> Make = () => $\"{Name}!\";")]
     [InlineData("    public static object Run(string name, bool ready, DayOfWeek day)\n    {\n        Debug.Assert(ready, ($\"{name}\" + \"!\") + ($\"{day}\" + \"?\"));\n\n        return name;\n    }",
         "    public static object Run(string name, bool ready, DayOfWeek day)\n    {\n        Debug.Assert(ready, ($\"{name}!\") + ($\"{day}\" + \"?\"));\n\n        return name;\n    }")]
+    [InlineData("    public static object Run(string name, bool ready)\n    {\n        Debug.Assert(ready, $\"{$\"{name}x\" + $\"y{name}\"}!\");\n\n        return name;\n    }",
+        "    public static object Run(string name, bool ready)\n    {\n        Debug.Assert(ready, $\"{$\"{name}xy{name}\"}!\");\n\n        return name;\n    }")]
     [InlineData("    private const string Prefix = \"old\";\n\n    [Obsolete($\"{Prefix}\" + \" is gone, use \" + nameof(Prefix))]\n    public static void Run()\n    {\n    }",
         "    private const string Prefix = \"old\";\n\n    [Obsolete($\"{Prefix} is gone, use \" + nameof(Prefix))]\n    public static void Run()\n    {\n    }")]
     [InlineData("    private const string Prefix = \"old\";\n\n    public static string Describe(string text = $\"{Prefix}\" + \"!\") => text;",

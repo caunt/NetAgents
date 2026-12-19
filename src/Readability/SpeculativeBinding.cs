@@ -337,7 +337,8 @@ internal static class SpeculativeBinding
 
     // The rewrites a rule makes in each anchor it has checked, and whether the compiler binds a node again on its own,
     // so that the rewrites of one anchor are checked together and once, whichever of them is asked about first. The
-    // rule's rewrite says what it would make of a node, whatever stands around it, or nothing where it makes nothing.
+    // rule's rewrite says what it would make of a node, whatever stands around it, or nothing where it makes nothing,
+    // and must be the same string written another way: a string standing where only a string can is made unchecked.
     public sealed class Checks<TNode>(Func<TNode, SemanticModel, CancellationToken, ExpressionSyntax?> rewrite)
         where TNode : SyntaxNode
     {
