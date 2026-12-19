@@ -228,6 +228,22 @@ public sealed class InvariantInterpolationTests
     }
 
     /// <summary>
+    /// Verifies a call, the call in its string's hole, and the call in that one's hole are all reported, each level
+    /// checked apart from the calls that hold it.
+    /// </summary>
+    [Fact]
+    public async Task ReportsEveryCallTwoLevelsDeep()
+    {
+        string written = "    public static object Run(string name)\n    {\n        return string.Create(CultureInfo.InvariantCulture, "
+            + "$\"{string.Create(CultureInfo.InvariantCulture, $\"{string.Create(CultureInfo.InvariantCulture, $\"{name}\")}a\")}b\");\n    }";
+
+        Diagnostic[] reported = await AnalyzerTestHarness.Analyze(new InvariantInterpolationAnalyzer(),
+            Type.Replace(oldValue: "MEMBER", written, StringComparison.Ordinal));
+
+        Assert.Equal(expected: 3, reported.Length);
+    }
+
+    /// <summary>
     /// Verifies a call in a hole of another is left alone where its string would change a call in that hole, and the
     /// call around it is still reported.
     /// </summary>
@@ -267,7 +283,7 @@ public sealed class InvariantInterpolationTests
     /// no handler overload can take, returned by a lambda or a local function, generic or not, passed to a local
     /// function, or a branch of a conditional or switch expression, none of which changes what a call around it binds
     /// to; that of two calls safe to unwrap only one at a time, whether in one statement or returned by one lambda, the
-    /// first is unwrapped; and that a call inside another's string is unwrapped too, after it.
+    /// first is unwrapped; and that a call inside another's string is unwrapped too, after it, also two levels deep.
     /// </summary>
     /// <param name="written">The statements as written.</param>
     /// <param name="expected">The statements after the fix.</param>
@@ -320,6 +336,8 @@ public sealed class InvariantInterpolationTests
         "Func<string> make = () =>\n{\n    return $\"{name} is ready\";\n};\n\nreturn make();")]
     [InlineData("Func<string> make = () =>\n{\n    string Shout(string text) => text;\n\n    return Shout(string.Create(CultureInfo.InvariantCulture, $\"{name}\"));\n};\n\nreturn make();",
         "Func<string> make = () =>\n{\n    string Shout(string text) => text;\n\n    return Shout($\"{name}\");\n};\n\nreturn make();")]
+    [InlineData("return string.Create(CultureInfo.InvariantCulture, $\"{string.Create(CultureInfo.InvariantCulture, $\"{string.Create(CultureInfo.InvariantCulture, $\"{name}\")}a\")}b\");",
+        "return $\"{$\"{$\"{name}\"}a\"}b\";")]
     public async Task WritesTheStringAlone(string written, string expected)
     {
         Assert.Equal(Wrap(expected), await CodeFixTestHarness.FixInvariantInterpolations(Wrap(written), fixAll: true));
