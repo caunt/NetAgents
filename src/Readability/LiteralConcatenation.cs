@@ -6,6 +6,7 @@ using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
 using Microsoft.CodeAnalysis.Text;
 
 namespace NetAgents.Analyzers.Readability;
@@ -285,18 +286,19 @@ internal static class LiteralConcatenation
             : string.Equals(literal.Token.ValueText, value, StringComparison.Ordinal) ? merged : null;
     }
 
-    // Whether the run converts to a handler, alone or as part of a longer addition of interpolated strings, in
-    // parentheses or not: the compiler records the handler conversion on the whole addition, not on its parts.
+    // Whether a handler takes the run, alone or as part of a longer addition of interpolated strings, whether the
+    // addition is passed, assigned, or cast to the handler's type. The compiler builds the handler from the whole
+    // addition, so the run's own operation leads to it only through additions of interpolated strings; a run that no
+    // handler takes is a string concatenation and is told at once.
     private static bool ReachesHandler(ExpressionSyntax top, SemanticModel model, CancellationToken cancellationToken)
     {
-        SyntaxNode? node = top;
-
-        while (node is ParenthesizedExpressionSyntax || (node is BinaryExpressionSyntax addition && addition.IsKind(SyntaxKind.AddExpression)))
+        for (IOperation? operation = model.GetOperation(top, cancellationToken); operation is not null; operation = operation.Parent)
         {
-            if (model.GetConversion(node, cancellationToken).IsInterpolatedStringHandler)
+            if (operation is IInterpolatedStringHandlerCreationOperation)
                 return true;
 
-            node = node.Parent;
+            if (operation is not IInterpolatedStringAdditionOperation)
+                return false;
         }
 
         return false;
