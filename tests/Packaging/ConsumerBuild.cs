@@ -12,7 +12,7 @@ internal static class ConsumerBuild
     // carries; the tests themselves are built for that framework, so their runtime names it.
     internal static string Framework { get; } = $"net{Environment.Version.Major}.0";
 
-    internal static async Task<string> PackAnalyzer(string workspacePath)
+    internal static string FindRepository()
     {
         DirectoryInfo? repositoryDirectory = new(AppContext.BaseDirectory);
 
@@ -21,13 +21,18 @@ internal static class ConsumerBuild
 
         Assert.NotNull(repositoryDirectory);
 
+        return repositoryDirectory.FullName;
+    }
+
+    internal static async Task<string> PackAnalyzer(string workspacePath)
+    {
         string configuration = typeof(ConsumerBuild).Assembly
             .GetCustomAttribute<AssemblyConfigurationAttribute>()?.Configuration
             ?? throw new InvalidOperationException(message: "The test build configuration is missing.");
 
         string packageDirectory = Path.Combine(paths: [workspacePath, "artifacts"]);
 
-        await RunDevelopmentKit(repositoryDirectory.FullName,
+        await RunDevelopmentKit(FindRepository(),
             arguments:
             [
                 "pack",
