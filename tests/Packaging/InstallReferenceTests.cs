@@ -35,7 +35,8 @@ public sealed class InstallReferenceTests
     /// Verifies a C# project whose versions are managed centrally and one that opts out of them, both under one
     /// <c>Directory.Build.props</c>, each restore the package once and pass the coverage check of step 12.5, run once for
     /// each framework where <c>TargetFrameworks</c> names a single one, while a Visual Basic project of either kind gets no
-    /// reference.
+    /// reference; and that step 12.2's command finds the package in both C# projects and not in one below props files of
+    /// its own, as a submodule may have.
     /// </summary>
     [Fact]
     public async Task ReachesCSharpProjectsWithAndWithoutCentralVersions()
@@ -60,6 +61,9 @@ public sealed class InstallReferenceTests
             string framework = Span(spans, start: "-p:TargetFramework=").Replace(oldValue: "<framework>",
                 ConsumerBuild.Framework,
                 StringComparison.Ordinal);
+
+            // The command step 12.2 and step 12.4 run on a project to see whether the package reaches it.
+            string[] reach = Span(spans, start: "dotnet msbuild <project> -getItem:PackageReference").Split(separator: ' ')[1..];
 
             // In each language, one project takes its versions from Directory.Packages.props and one keeps its own. A
             // single framework in TargetFrameworks makes an outer build, which has no analyzers of its own.
@@ -97,6 +101,14 @@ public sealed class InstallReferenceTests
             string centralBasicProject = await WriteProject(workspace.FullName, fileName: "CentralBasic.vbproj", listed);
             string pinnedBasicProject = await WriteProject(workspace.FullName, fileName: "PinnedBasic.vbproj", pinned);
 
+            // A folder with props files of its own, as a submodule may have, keeps the files above from its project.
+            string isolated = Directory.CreateDirectory(Path.Combine(workspace.FullName, path2: "Submodule")).FullName;
+
+            await File.WriteAllTextAsync(Path.Combine(isolated, path2: "Directory.Build.props"), contents: "<Project />");
+            await File.WriteAllTextAsync(Path.Combine(isolated, path2: "Directory.Packages.props"), contents: "<Project />");
+
+            string isolatedProject = await WriteProject(isolated, fileName: "Isolated.csproj", listed);
+
             // A versioned reference that reached the project with central versions too would fail its restore with
             // NU1008, beside NU1504 for the duplicate.
             await ConsumerBuild.RunDevelopmentKit(workspace.FullName,
@@ -117,11 +129,25 @@ public sealed class InstallReferenceTests
 
             // The package's rules are for C# only, so neither file gives it to a project in another language.
             await ConsumerBuild.RunDevelopmentKit(workspace.FullName,
-                arguments: ["msbuild", centralBasicProject, "-getItem:PackageReference"],
+                Check(reach, centralBasicProject),
                 forbiddenOutput: ["NetAgents.Analyzers"]);
 
             await ConsumerBuild.RunDevelopmentKit(workspace.FullName,
-                arguments: ["msbuild", pinnedBasicProject, "-getItem:PackageReference"],
+                Check(reach, pinnedBasicProject),
+                forbiddenOutput: ["NetAgents.Analyzers"]);
+
+            // Step 12.2's command finds the package in both C# projects below the props files, and not in the one below
+            // props files of its own.
+            await ConsumerBuild.RunDevelopmentKit(workspace.FullName,
+                Check(reach, centralProject),
+                expectedOutput: ["NetAgents.Analyzers"]);
+
+            await ConsumerBuild.RunDevelopmentKit(workspace.FullName,
+                Check(reach, pinnedProject),
+                expectedOutput: ["NetAgents.Analyzers"]);
+
+            await ConsumerBuild.RunDevelopmentKit(workspace.FullName,
+                Check(reach, isolatedProject),
                 forbiddenOutput: ["NetAgents.Analyzers"]);
         }
         finally
