@@ -32,6 +32,61 @@ public sealed class InstallReferenceTests
     }
 
     /// <summary>
+    /// Verifies that step 12.2's listing of a project's <c>Compile</c> items names one that a build target adds from
+    /// outside the project's folder, which evaluating the project alone doesn't show.
+    /// </summary>
+    [Fact]
+    public async Task ListsCompileItemsTargetsAdd()
+    {
+        DirectoryInfo workspace = Directory.CreateTempSubdirectory(prefix: "netagents-install-compile-");
+
+        try
+        {
+            string instructions = await File.ReadAllTextAsync(Path.Combine(ConsumerBuild.FindRepository(), path2: "INSTALL.md"));
+
+            string[] spans = instructions.Split(separator: '`');
+            string[] listing = Span(spans, start: "dotnet msbuild <project> -getItem:Compile").Split(separator: ' ')[1..];
+            string directory = Directory.CreateDirectory(Path.Combine(workspace.FullName, path2: "Probe")).FullName;
+            string project = Path.Combine(directory, path2: "Probe.csproj");
+
+            // The project's own folder holds nothing to compile: a target adds a file from the folder above.
+            string content = $"""
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>{ConsumerBuild.Framework}</TargetFramework>
+                  </PropertyGroup>
+                  <Target Name="AddOutside" BeforeTargets="CoreCompile">
+                    <ItemGroup>
+                      <Compile Include="../Outside.cs" />
+                    </ItemGroup>
+                  </Target>
+                </Project>
+                """;
+
+            string outside = """
+                namespace Probe;
+
+                internal static class Outside
+                {
+                }
+                """;
+
+            await File.WriteAllTextAsync(Path.Combine(workspace.FullName, path2: "NuGet.Config"),
+                contents: "<configuration><packageSources><clear /></packageSources></configuration>");
+
+            await File.WriteAllTextAsync(Path.Combine(workspace.FullName, path2: "Outside.cs"), outside);
+            await File.WriteAllTextAsync(project, content);
+
+            // Only a build runs the target, so only a listing that builds names the file.
+            await ConsumerBuild.RunDevelopmentKit(workspace.FullName, Check(listing, project), expectedOutput: ["Outside.cs"]);
+        }
+        finally
+        {
+            workspace.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>
     /// Verifies a C# project whose versions are managed centrally and one that opts out of them, both under one
     /// <c>Directory.Build.props</c>, each restore the package once and pass the coverage check of step 12.5, run once for
     /// each framework where <c>TargetFrameworks</c> names a single one, while a Visual Basic project of either kind gets no
@@ -156,7 +211,7 @@ public sealed class InstallReferenceTests
         }
     }
 
-    // Step 12.5's check for one project, with its path in place of <project>.
+    // One of INSTALL.md's commands for one project, with its path in place of <project>.
     private static string[] Check(string[] check, string project)
     {
         return Array.ConvertAll(check, argument => argument == "<project>" ? project : argument);
