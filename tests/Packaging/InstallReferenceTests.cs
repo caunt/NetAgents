@@ -3,8 +3,8 @@ using System.Security;
 namespace NetAgents.Analyzers.Tests.Packaging;
 
 /// <summary>
-/// Verifies the package references and the <c>Import</c> line that <c>INSTALL.md</c> tells an agent to add, and its
-/// check of them, taken from its text.
+/// Verifies the package references and the <c>Import</c> line that <c>INSTALL.md</c> tells an agent to add, its check of
+/// them, and its listings of a project's packages and compiled files, all taken from its text.
 /// </summary>
 public sealed class InstallReferenceTests
 {
@@ -33,7 +33,8 @@ public sealed class InstallReferenceTests
 
     /// <summary>
     /// Verifies that step 12.2's listing of a project's <c>Compile</c> items names one that a build target adds from
-    /// outside the project's folder, which evaluating the project alone doesn't show.
+    /// outside the project's folder, which evaluating the project alone doesn't show, run once for each framework as step
+    /// 12.5 runs its check, in a project that targets two and references a project that targets one of them.
     /// </summary>
     [Fact]
     public async Task ListsCompileItemsTargetsAdd()
@@ -45,16 +46,31 @@ public sealed class InstallReferenceTests
             string instructions = await File.ReadAllTextAsync(Path.Combine(ConsumerBuild.FindRepository(), path2: "INSTALL.md"));
 
             string[] spans = instructions.Split(separator: '`');
-            string[] listing = Span(spans, start: "dotnet msbuild <project> -getItem:Compile").Split(separator: ' ')[1..];
+            string framework = Span(spans, start: "-p:TargetFramework=");
+            string windows = $"{ConsumerBuild.Framework}-windows";
+
+            // Found by what it lists rather than by the tool it starts with, so that a listing run with another tool fails
+            // on what it does.
+            string[] listing = Assert.Single(spans, static candidate => candidate.Contains(value: "<project> -getItem:Compile", StringComparison.Ordinal))
+                .Split(separator: ' ')[1..];
+
             string directory = Directory.CreateDirectory(Path.Combine(workspace.FullName, path2: "Probe")).FullName;
             string project = Path.Combine(directory, path2: "Probe.csproj");
+            string libraryProperties = $"<TargetFramework>{ConsumerBuild.Framework}</TargetFramework>";
 
-            // The project's own folder holds nothing to compile: a target adds a file from the folder above.
+            string library = await WriteProject(workspace.FullName, fileName: "Library.csproj", libraryProperties);
+
+            // The project's own folder holds nothing to compile: a target adds a file from the folder above. Both of its
+            // frameworks use the targeting pack the SDK carries, so nothing needs a package feed.
             string content = $"""
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup>
-                    <TargetFramework>{ConsumerBuild.Framework}</TargetFramework>
+                    <TargetFrameworks>{ConsumerBuild.Framework};{windows}</TargetFrameworks>
+                    <EnableWindowsTargeting>true</EnableWindowsTargeting>
                   </PropertyGroup>
+                  <ItemGroup>
+                    <ProjectReference Include="{SecurityElement.Escape(library)}" />
+                  </ItemGroup>
                   <Target Name="AddOutside" BeforeTargets="CoreCompile">
                     <ItemGroup>
                       <Compile Include="../Outside.cs" />
@@ -77,8 +93,17 @@ public sealed class InstallReferenceTests
             await File.WriteAllTextAsync(Path.Combine(workspace.FullName, path2: "Outside.cs"), outside);
             await File.WriteAllTextAsync(project, content);
 
-            // Only a build runs the target, so only a listing that builds names the file.
-            await ConsumerBuild.RunDevelopmentKit(workspace.FullName, Check(listing, project), expectedOutput: ["Outside.cs"]);
+            // Only a build runs the target, so only a listing that builds names the file. A restore given one framework
+            // restores the referenced project for that framework alone, and its build for its own then fails with
+            // NETSDK1005.
+            string[] frameworks = [ConsumerBuild.Framework, windows];
+
+            foreach (string target in frameworks)
+            {
+                string[] arguments = [.. Check(listing, project), framework.Replace(oldValue: "<framework>", target, StringComparison.Ordinal)];
+
+                await ConsumerBuild.RunDevelopmentKit(workspace.FullName, arguments, expectedOutput: ["Outside.cs"]);
+            }
         }
         finally
         {
@@ -90,8 +115,8 @@ public sealed class InstallReferenceTests
     /// Verifies a C# project whose versions are managed centrally and one that opts out of them, both under one
     /// <c>Directory.Build.props</c>, each restore the package once and pass the coverage check of step 12.5, run once for
     /// each framework where <c>TargetFrameworks</c> names a single one, while a Visual Basic project of either kind gets no
-    /// reference; and that step 12.2's command finds the package in both C# projects and not in one below props files of
-    /// its own, as a submodule may have.
+    /// reference; and that step 12.2's command finds the package and its version in both C# projects and not in one below
+    /// props files of its own, as a submodule may have.
     /// </summary>
     [Fact]
     public async Task ReachesCSharpProjectsWithAndWithoutCentralVersions()
@@ -191,15 +216,16 @@ public sealed class InstallReferenceTests
                 Check(reach, pinnedBasicProject),
                 forbiddenOutput: ["NetAgents.Analyzers"]);
 
-            // Step 12.2's command finds the package in both C# projects below the props files, and not in the one below
-            // props files of its own.
+            // Step 12.2's command finds the package and its version in both C# projects below the props files, and not in
+            // the one below props files of its own. Where versions are managed centrally, only a PackageVersion item
+            // carries the version.
             await ConsumerBuild.RunDevelopmentKit(workspace.FullName,
                 Check(reach, centralProject),
-                expectedOutput: ["NetAgents.Analyzers"]);
+                expectedOutput: ["NetAgents.Analyzers", version]);
 
             await ConsumerBuild.RunDevelopmentKit(workspace.FullName,
                 Check(reach, pinnedProject),
-                expectedOutput: ["NetAgents.Analyzers"]);
+                expectedOutput: ["NetAgents.Analyzers", version]);
 
             await ConsumerBuild.RunDevelopmentKit(workspace.FullName,
                 Check(reach, isolatedProject),
