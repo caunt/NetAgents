@@ -7,7 +7,7 @@ NetAgents is a rule pack for agent-powered repositories in any language, and an 
 
 Before you push a change, have a fresh session or sub-agent that has not seen your work review it against `REVIEW.md`, free to build and run the tests, and fix what it finds. If you can't start one, say so.
 
-In this file and in `REVIEW.md`, the text from each line `<!-- netagents-pack begin NAME -->` to the line `<!-- netagents-pack end NAME -->` with the same NAME comes from the NetAgents rule pack (<https://github.com/caunt/NetAgents>). Don't edit it by hand: to change it, change the pack; to update it, follow the pack's `INSTALL.md` again, which replaces that text and nothing else. Everything else in these files, the repository rules included, is this repository's own, and it wins where it and the pack text disagree, as does the guidance in the repository's other instruction files.
+In this file and in `REVIEW.md`, the text from each line `<!-- netagents-pack begin NAME -->` to the line `<!-- netagents-pack end NAME -->` with the same NAME comes from the NetAgents rule pack (<https://github.com/caunt/NetAgents>), as do any `netagents-pack installed from` line just above this block and any line `## Earlier review guidance` in `REVIEW.md`. Don't edit any of it by hand: to change pack text, change the pack; to update it, follow the pack's `INSTALL.md` again, which replaces that text and nothing else. Everything else in these files, the repository rules included, is this repository's own, and it wins where it and the pack text disagree, as does the guidance in the repository's other instruction files.
 <!-- netagents-pack end working -->
 
 <!-- netagents-pack begin commits -->
@@ -46,7 +46,7 @@ These are this repository's own rules. They win where they and the rules below d
   - build log text: rewritten file names, progress and error messages
   - the minimum SDK, and the frameworks the analyzers and the task target
   - what counts as generated code, and which Razor constructs are checked
-- N2 A strictness increase is intentional, not a compatibility defect, when it is recorded: the same change describes it in `docs/engineering-rules.md` or a `README.md`, and its commit or pull-request title is marked breaking with `!`. When a review runs before a commit exists, the file update alone decides. An unrecorded change to a listed surface is still a finding. Versions here are date stamps, so a breaking change recorded this way meets R4.1's versioning requirement. R4.1's migration-path check still applies.
+- N2 A strictness increase is intentional, not a compatibility defect, when it is recorded: the same change describes it in `docs/engineering-rules.md`, `README.md` or `src/Packaging/README.md`, and its commit or pull-request title is marked breaking with `!`. When a review runs before a commit exists, the file update alone decides. An unrecorded change to a listed surface is still a finding. Versions here are date stamps, so a breaking change recorded this way meets R4.1's versioning requirement. R4.1's migration-path check still applies.
 - N3 A simpler alternative must never weaken what the package enforces on consumers' code: it must not relax an engineering rule of `docs/engineering-rules.md`, downgrade an error, disable enforcement or add a bypass. "Rule" here means those engineering rules, not the review rules of this file.
 - N4 For R2.4, a changed function is high-risk when a listed surface depends on what it does.
 

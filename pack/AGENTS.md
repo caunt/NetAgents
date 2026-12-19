@@ -3,7 +3,7 @@
 
 Before you push a change, have a fresh session or sub-agent that has not seen your work review it against `REVIEW.md`, free to build and run the tests, and fix what it finds. If you can't start one, say so.
 
-In this file and in `REVIEW.md`, the text from each line `<!-- netagents-pack begin NAME -->` to the line `<!-- netagents-pack end NAME -->` with the same NAME comes from the NetAgents rule pack (<https://github.com/caunt/NetAgents>). Don't edit it by hand: to change it, change the pack; to update it, follow the pack's `INSTALL.md` again, which replaces that text and nothing else. Everything else in these files, the repository rules included, is this repository's own, and it wins where it and the pack text disagree, as does the guidance in the repository's other instruction files.
+In this file and in `REVIEW.md`, the text from each line `<!-- netagents-pack begin NAME -->` to the line `<!-- netagents-pack end NAME -->` with the same NAME comes from the NetAgents rule pack (<https://github.com/caunt/NetAgents>), as do any `netagents-pack installed from` line just above this block and any line `## Earlier review guidance` in `REVIEW.md`. Don't edit any of it by hand: to change pack text, change the pack; to update it, follow the pack's `INSTALL.md` again, which replaces that text and nothing else. Everything else in these files, the repository rules included, is this repository's own, and it wins where it and the pack text disagree, as does the guidance in the repository's other instruction files.
 <!-- netagents-pack end working -->
 
 <!-- netagents-pack begin head -->
