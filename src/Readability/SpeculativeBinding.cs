@@ -339,7 +339,7 @@ internal static class SpeculativeBinding
     // so that the rewrites of one anchor are checked together and once, whichever of them is asked about first. The
     // rule's rewrite says what it would make of a node, whatever stands around it, or nothing where it makes nothing,
     // and must be the same string written another way: a string standing where only a string can is made unchecked.
-    public sealed class Checks<TNode>(Func<TNode, SemanticModel, CancellationToken, ExpressionSyntax?> rewrite)
+    public sealed class Checks<TNode>(Func<TNode, SemanticModel, CancellationToken, InterpolatedStringExpressionSyntax?> rewrite)
         where TNode : SyntaxNode
     {
         // The longest run whose rewrites are made one at a time once it fails together: halving a run this short saves
@@ -353,7 +353,7 @@ internal static class SpeculativeBinding
         private readonly ConcurrentDictionary<SyntaxNode, bool> _bindable = new();
 
         // The rule's rewrite, and what it made of each node.
-        private readonly Func<TNode, SemanticModel, CancellationToken, ExpressionSyntax?> _rewrite = rewrite;
+        private readonly Func<TNode, SemanticModel, CancellationToken, InterpolatedStringExpressionSyntax?> _rewrite = rewrite;
         private readonly ConcurrentDictionary<TNode, ExpressionSyntax> _rewrites = new();
 
         // What the rule makes of this node, or nothing when it makes nothing of it or the rewrite could convert

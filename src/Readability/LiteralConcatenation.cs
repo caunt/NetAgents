@@ -286,10 +286,10 @@ internal static class LiteralConcatenation
             : string.Equals(literal.Token.ValueText, value, StringComparison.Ordinal) ? merged : null;
     }
 
-    // Whether a handler takes the run, alone or as part of a longer addition of interpolated strings, whether the
-    // addition is passed, assigned, or cast to the handler's type. The compiler builds the handler from the whole
-    // addition, so the run's own operation leads to it only through additions of interpolated strings; a run that no
-    // handler takes is a string concatenation and is told at once.
+    // Whether a handler takes the run, alone or as part of a longer addition of interpolated strings, wherever the
+    // addition converts to the handler's type. The compiler builds the handler from the whole addition, so the run's
+    // own operation leads to it only through additions of interpolated strings; a run that no handler takes is a string
+    // concatenation and is told at once.
     private static bool ReachesHandler(ExpressionSyntax top, SemanticModel model, CancellationToken cancellationToken)
     {
         for (IOperation? operation = model.GetOperation(top, cancellationToken); operation is not null; operation = operation.Parent)
