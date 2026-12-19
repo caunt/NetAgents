@@ -81,16 +81,16 @@ public sealed class LiteralConcatenationTests
     /// a method, an addition of interpolated strings and an argument passed to a method taking an interpolated string
     /// handler, a handler that also converts from a string, which would take the merged string through its own
     /// conversion, as an argument, a params argument, an operand, a variable, an element of a collection or an array,
-    /// or what an iterator yields, an addition of interpolated strings passed to a handler whose texts would meet where
-    /// the pieces join, also across an empty piece, as part of a longer addition, in parentheses or not, cast to the
-    /// handler's type, assigned to it, returned as it, or an operator's operand, which the handler would take in one
-    /// call instead of two, a
-    /// collection initializer's Add, an operator, and a call, a new, a constructor
-    /// initializer, or a primary constructor base the string would make ambiguous, also returned by a lambda, async or
-    /// not, in a member or a field initializer, whichever overload is declared first, and returned by a lambda as a
-    /// string to a call that would become ambiguous; and a merge passed as an argument to anything but a method call or
-    /// a new that names its type, which the rule never reported: an indexer key, a target-typed new, a constructor
-    /// initializer, an attribute, or a tuple.
+    /// or what an iterator yields, an addition of interpolated strings a handler takes whose texts would meet where the
+    /// pieces join, also across an empty piece, as part of a longer addition, in parentheses or not, as an argument, a
+    /// params argument, a cast to the handler's type, a variable's initializer, an assignment, a return, what an
+    /// iterator yields, an element of a collection, a branch of a conditional, or an operator's operand, which the
+    /// handler would take in one call instead of two, a collection initializer's Add, an operator, and a call, a new, a
+    /// constructor initializer, or a primary constructor base the string would make ambiguous, also returned by a
+    /// lambda, async or not, in a member or a field initializer, whichever overload is declared first, and returned by
+    /// a lambda as a string to a call that would become ambiguous; and a merge passed as an argument to anything but a
+    /// method call or a new that names its type, which the rule never reported: an indexer key, a target-typed new, a
+    /// constructor initializer, an attribute, or a tuple.
     /// </summary>
     /// <param name="written">A member that must report nothing.</param>
     [Theory]
@@ -137,6 +137,11 @@ public sealed class LiteralConcatenationTests
     [InlineData("    public static object Run(string name)\n    {\n        Line line = $\"{name}x\" + $\"y{name}\";\n\n        return line;\n    }")]
     [InlineData("    public static Line Run(string name)\n    {\n        return $\"{name}x\" + $\"y{name}\";\n    }")]
     [InlineData("    public static object Run(string name)\n    {\n        return new Gate() / ($\"{name}x\" + $\"y{name}\");\n    }")]
+    [InlineData("    public static object Run(string name)\n    {\n        Line line;\n\n        line = $\"{name}x\" + $\"y{name}\";\n\n        return line;\n    }")]
+    [InlineData("    public static object Run(string name)\n    {\n        return WriteAll($\"{name}x\" + $\"y{name}\");\n    }")]
+    [InlineData("    public static object Run(string name)\n    {\n        Line[] lines = [$\"{name}x\" + $\"y{name}\"];\n\n        return lines;\n    }")]
+    [InlineData("    public static System.Collections.Generic.IEnumerable<Line> Lines(string name)\n    {\n        yield return $\"{name}x\" + $\"y{name}\";\n    }")]
+    [InlineData("    public static object Run(string name, bool ready)\n    {\n        Line line = ready ? $\"{name}x\" + $\"y{name}\" : default(Line);\n\n        return line;\n    }")]
     public async Task KeepsWhatTheStringWouldConvertTo(string written)
     {
         string source = Type.Replace(oldValue: "MEMBER", written, StringComparison.Ordinal);
@@ -297,9 +302,9 @@ public sealed class LiteralConcatenationTests
     /// method or a record, and as a handler that also converts from a string, where every piece is an interpolated
     /// string and a hole stands where the pieces join, so the handler is called the same way, and as what a generic
     /// local function returns, a type built with its type parameter that converts from a string the same way before and
-    /// after, and in a hole of a string a handler takes, which takes the hole's value and not its texts; and that of two
-    /// merges that change a binding only together, the first is made and the second is left alone, also in the hole of
-    /// a merge left alone or made.
+    /// after, and in a hole of a string a handler takes, which takes the hole's value and not its texts; and that of
+    /// two merges that change a binding only together, the first is made and the second is left alone, also in the hole
+    /// of a merge left alone or made.
     /// </summary>
     /// <param name="written">The member as written.</param>
     /// <param name="expected">The member after the fix.</param>
