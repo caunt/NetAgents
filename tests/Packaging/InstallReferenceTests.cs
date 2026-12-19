@@ -3,11 +3,34 @@ using System.Security;
 namespace NetAgents.Analyzers.Tests.Packaging;
 
 /// <summary>
-/// Verifies the package references that <c>INSTALL.md</c> tells an agent to add, and its check of them, taken from its
-/// text.
+/// Verifies the package references and the <c>Import</c> line that <c>INSTALL.md</c> tells an agent to add, and its
+/// check of them, taken from its text.
 /// </summary>
 public sealed class InstallReferenceTests
 {
+    /// <summary>
+    /// Verifies that the <c>Directory.Build.props</c> step 12.4 creates in the top folder of a repository whose project
+    /// imported one from the folder above keeps that file's settings where it exists, and still restores and passes the
+    /// coverage check of step 12.5 where it doesn't, as in a clone elsewhere.
+    /// </summary>
+    [Fact]
+    public async Task ImportsTheBuildPropertiesAboveOnlyWhereTheyExist()
+    {
+        await VerifyImportAbove(fileName: "Directory.Build.props", element: "<PackageReference ", string.Empty);
+    }
+
+    /// <summary>
+    /// Verifies the same for the <c>Directory.Packages.props</c> of a project whose versions are managed centrally, with
+    /// the <c>Import</c> line written for that name in both places.
+    /// </summary>
+    [Fact]
+    public async Task ImportsTheCentralVersionsAboveOnlyWhereTheyExist()
+    {
+        await VerifyImportAbove(fileName: "Directory.Packages.props",
+            element: "<GlobalPackageReference ",
+            properties: "<ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>");
+    }
+
     /// <summary>
     /// Verifies a C# project whose versions are managed centrally and one that opts out of them, both under one
     /// <c>Directory.Build.props</c>, each restore the package once and pass the coverage check of step 12.5, run once for
@@ -126,6 +149,103 @@ public sealed class InstallReferenceTests
     private static string Span(string[] spans, string start)
     {
         return Assert.Single(spans, candidate => candidate.StartsWith(start, StringComparison.Ordinal));
+    }
+
+    // Step 12.4's file in the top folder of a repository whose project imported one of that name from the folder above,
+    // restored, checked and evaluated first with that file and then, as in a clone elsewhere, without it.
+    private static async Task VerifyImportAbove(string fileName, string element, string properties)
+    {
+        DirectoryInfo workspace = Directory.CreateTempSubdirectory(prefix: "netagents-install-import-");
+
+        try
+        {
+            string packagePath = Environment.GetEnvironmentVariable(variable: "NETAGENTS_PACKAGE_PATH")
+                ?? await ConsumerBuild.PackAnalyzer(workspace.FullName).ConfigureAwait(continueOnCapturedContext: false);
+
+            string instructions = await File.ReadAllTextAsync(Path.Combine(ConsumerBuild.FindRepository(), path2: "INSTALL.md"))
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+            string version = SecurityElement.Escape(PackageArtifact.VerifyPackageContents(packagePath));
+            string[] blocks = instructions.Split(separator: "```");
+            string[] spans = instructions.Split(separator: '`');
+            string[] check = Span(spans, start: "dotnet msbuild <project> -t:").Split(separator: ' ')[1..];
+
+            // Packages restore into the workspace, and the folder above the repository holds a file of that name, as a
+            // folder of a person's repositories may.
+            string packages = Path.Combine(workspace.FullName, path2: "packages");
+            string above = Directory.CreateDirectory(Path.Combine(workspace.FullName, path2: "above")).FullName;
+            string repository = Directory.CreateDirectory(Path.Combine(above, path2: "repository")).FullName;
+            string sharedFile = Path.Combine(above, fileName);
+
+            // Step 12.4's file starts with the Import line, written for its own name in both places, then the reference.
+            string importLine = Snippet(blocks, element: "<Import ", version).Replace(oldValue: "Directory.Build.props",
+                fileName,
+                StringComparison.Ordinal);
+
+            string sourceConfiguration = $$"""
+                <configuration><packageSources><clear />
+                <add key="local" value="{{SecurityElement.Escape(Path.GetDirectoryName(Path.GetFullPath(packagePath)))}}" />
+                </packageSources></configuration>
+                """;
+
+            string sharedContent = """
+                <Project>
+                  <PropertyGroup>
+                    <Company>Settings above the repository</Company>
+                  </PropertyGroup>
+                </Project>
+                """;
+
+            string repositoryContent = $"""
+                <Project>
+                {importLine}
+                {Snippet(blocks, element, version)}
+                </Project>
+                """;
+
+            await File.WriteAllTextAsync(Path.Combine(workspace.FullName, path2: "NuGet.Config"), sourceConfiguration)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+            await File.WriteAllTextAsync(sharedFile, sharedContent).ConfigureAwait(continueOnCapturedContext: false);
+
+            await File.WriteAllTextAsync(Path.Combine(repository, fileName), repositoryContent)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+            string projectProperties = $"<TargetFramework>{ConsumerBuild.Framework}</TargetFramework>{properties}";
+
+            string project = await WriteProject(repository, fileName: "App.csproj", projectProperties).ConfigureAwait(continueOnCapturedContext: false);
+
+            // With the file above, its setting reaches the project.
+            await VerifyProject(repository, project, packages, check, company: "Settings above the repository")
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+            // Without it, the import is skipped instead of failing with MSB4020, and its setting is gone.
+            File.Delete(sharedFile);
+
+            await VerifyProject(repository, project, packages, check, company: null)
+                .ConfigureAwait(continueOnCapturedContext: false);
+        }
+        finally
+        {
+            workspace.Delete(recursive: true);
+        }
+    }
+
+    // Restores the project with no MSB4020, runs step 12.5's check on it, and reads its Company: the value of the file
+    // above where one is given, and anything else where none is.
+    private static async Task VerifyProject(string repository, string project, string packages, string[] check, string? company)
+    {
+        string[] expected = company is null ? [] : [company];
+        string[] forbidden = company is null ? ["Settings above the repository"] : [];
+
+        await ConsumerBuild.RunDevelopmentKit(repository, arguments: ["restore", project, "--packages", packages], forbiddenOutput: ["MSB4020"])
+            .ConfigureAwait(continueOnCapturedContext: false);
+
+        await ConsumerBuild.RunDevelopmentKit(repository, Check(check, project), expectedOutput: ["AllEnabledByDefault", "NetAgents.Analyzers.dll"])
+            .ConfigureAwait(continueOnCapturedContext: false);
+
+        await ConsumerBuild.RunDevelopmentKit(repository, arguments: ["msbuild", project, "-getProperty:Company"], expectedOutput: expected, forbiddenOutput: forbidden)
+            .ConfigureAwait(continueOnCapturedContext: false);
     }
 
     // A project in a folder of its own, named after it, with the properties given and nothing else.
