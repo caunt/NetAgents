@@ -231,17 +231,19 @@ public sealed class InstallReferenceTests
         }
     }
 
-    // Restores the project with no MSB4020, runs step 12.5's check on it, and reads its Company: the value of the file
-    // above where one is given, and anything else where none is.
+    // Restores the project, then runs step 12.5's check on it and reads its Company, both without the MSB4020 an import
+    // of a missing file raises when the project is evaluated, which restore alone lets pass: the Company is the value of
+    // the file above where one is given, and anything else where none is.
     private static async Task VerifyProject(string repository, string project, string packages, string[] check, string? company)
     {
+        string[] coverage = ["AllEnabledByDefault", "NetAgents.Analyzers.dll"];
         string[] expected = company is null ? [] : [company];
-        string[] forbidden = company is null ? ["Settings above the repository"] : [];
+        string[] forbidden = company is null ? ["MSB4020", "Settings above the repository"] : ["MSB4020"];
 
-        await ConsumerBuild.RunDevelopmentKit(repository, arguments: ["restore", project, "--packages", packages], forbiddenOutput: ["MSB4020"])
+        await ConsumerBuild.RunDevelopmentKit(repository, arguments: ["restore", project, "--packages", packages])
             .ConfigureAwait(continueOnCapturedContext: false);
 
-        await ConsumerBuild.RunDevelopmentKit(repository, Check(check, project), expectedOutput: ["AllEnabledByDefault", "NetAgents.Analyzers.dll"])
+        await ConsumerBuild.RunDevelopmentKit(repository, Check(check, project), expectedOutput: coverage, forbiddenOutput: ["MSB4020"])
             .ConfigureAwait(continueOnCapturedContext: false);
 
         await ConsumerBuild.RunDevelopmentKit(repository, arguments: ["msbuild", project, "-getProperty:Company"], expectedOutput: expected, forbiddenOutput: forbidden)
