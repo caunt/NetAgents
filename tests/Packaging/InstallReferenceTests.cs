@@ -64,12 +64,13 @@ public sealed class InstallReferenceTests
             string library = await WriteProject(workspace.FullName, fileName: "Library.csproj", libraryProperties);
 
             // The project's own folder holds nothing to compile: a target adds a file from the folder above. Both of its
-            // frameworks use the targeting pack the SDK carries, so nothing needs a package feed.
+            // frameworks use the targeting pack the SDK carries, so nothing needs a package feed. Without Windows Forms or
+            // WPF, a Windows framework builds anywhere without EnableWindowsTargeting, which off Windows would download
+            // the Windows Desktop targeting pack for every framework from a feed the workspace clears.
             string content = $"""
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup>
                     <TargetFrameworks>{ConsumerBuild.Framework};{windows}</TargetFrameworks>
-                    <EnableWindowsTargeting>true</EnableWindowsTargeting>
                   </PropertyGroup>
                   <ItemGroup>
                     <ProjectReference Include="{SecurityElement.Escape(library)}" />
@@ -115,9 +116,13 @@ public sealed class InstallReferenceTests
             // NETSDK1005.
             string[] frameworks = [ConsumerBuild.Framework, windows];
 
+            // Each listing restores into a packages folder of the workspace's own, so that a package the machine's cache
+            // holds can't let the probe restore here what a runner's empty cache can't.
+            string packages = $"-p:RestorePackagesPath={Path.Combine(workspace.FullName, path2: "packages")}/";
+
             foreach (string target in frameworks)
             {
-                string[] arguments = [.. Check(listing, project), framework.Replace(oldValue: "<framework>", target, StringComparison.Ordinal)];
+                string[] arguments = [.. Check(listing, project), framework.Replace(oldValue: "<framework>", target, StringComparison.Ordinal), packages];
 
                 await ConsumerBuild.RunDevelopmentKit(workspace.FullName,
                     arguments,
@@ -129,7 +134,7 @@ public sealed class InstallReferenceTests
             // solution, as a solution build gives it, names the file a target adds from there.
             string single = framework.Replace(oldValue: "<framework>", ConsumerBuild.Framework, StringComparison.Ordinal);
             string folder = solution.Replace(oldValue: "<solution folder>", workspace.FullName, StringComparison.Ordinal);
-            string[] solutionArguments = [.. Check(listing, project), single, folder];
+            string[] solutionArguments = [.. Check(listing, project), single, folder, packages];
 
             await ConsumerBuild.RunDevelopmentKit(workspace.FullName,
                 solutionArguments,
