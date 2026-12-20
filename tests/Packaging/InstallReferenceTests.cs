@@ -147,7 +147,8 @@ public sealed class InstallReferenceTests
     /// each framework where <c>TargetFrameworks</c> names a single one, while a Visual Basic project of either kind gets no
     /// reference; and that step 12.2's package listing shows a reference to the package, with the version it takes, in
     /// both C# projects, none in one below props files of its own, as a submodule may have, and a version alone, with no
-    /// reference, in one kept out of central versions below a file that holds only that version.
+    /// reference, in one kept out of central versions below a file that holds only that version; and that only the listing
+    /// given a solution's folder shows the reference a solution build gives a project that imports the shared file from it.
     /// </summary>
     [Fact]
     public async Task ReachesCSharpProjectsWithAndWithoutCentralVersions()
@@ -175,6 +176,11 @@ public sealed class InstallReferenceTests
 
             // The command step 12.2 and step 12.4 run on a project to see whether the package reaches it.
             string[] reach = Span(spans, start: "dotnet msbuild <project> -getItem:PackageReference").Split(separator: ' ')[1..];
+
+            // The argument step 12.2 adds to a project's listings for each solution that builds it.
+            string folder = Span(spans, start: "-p:SolutionDir=").Replace(oldValue: "<solution folder>",
+                workspace.FullName,
+                StringComparison.Ordinal);
 
             // In each language, one project takes its versions from Directory.Packages.props and one keeps its own. A
             // single framework in TargetFrameworks makes an outer build, which has no analyzers of its own.
@@ -222,13 +228,31 @@ public sealed class InstallReferenceTests
 
             // A folder whose central file holds only a version of the package, for a project kept out of central versions,
             // as a third-party submodule below a repository's central file may be.
-            string versionsOnly = Directory.CreateDirectory(Path.Combine(workspace.FullName, path2: "Vendor")).FullName;
-            string versionOnly = $"""<Project><ItemGroup><PackageVersion Include="NetAgents.Analyzers" Version="{version}" /></ItemGroup></Project>""";
+            string vendor = Directory.CreateDirectory(Path.Combine(workspace.FullName, path2: "Vendor")).FullName;
+            string vendorVersions = $"""<Project><ItemGroup><PackageVersion Include="NetAgents.Analyzers" Version="{version}" /></ItemGroup></Project>""";
 
-            await File.WriteAllTextAsync(Path.Combine(versionsOnly, path2: "Directory.Build.props"), contents: "<Project />");
-            await File.WriteAllTextAsync(Path.Combine(versionsOnly, path2: "Directory.Packages.props"), versionOnly);
+            await File.WriteAllTextAsync(Path.Combine(vendor, path2: "Directory.Build.props"), contents: "<Project />");
+            await File.WriteAllTextAsync(Path.Combine(vendor, path2: "Directory.Packages.props"), vendorVersions);
 
-            string optedOutProject = await WriteProject(versionsOnly, fileName: "OptedOut.csproj", pinned);
+            string optedOutProject = await WriteProject(vendor, fileName: "OptedOut.csproj", pinned);
+
+            // A folder with props files of its own whose project imports the shared one only where a solution build gives it
+            // the solution's folder, as an older project outside the repository that a solution lists may.
+            string elsewhere = Directory.CreateDirectory(Path.Combine(workspace.FullName, path2: "Elsewhere")).FullName;
+            string solutionOnlyProject = Path.Combine(elsewhere, path2: "SolutionOnly.csproj");
+
+            string solutionOnlyContent = $"""
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>{ConsumerBuild.Framework}</TargetFramework>
+                  </PropertyGroup>
+                  <Import Project="$(SolutionDir)Directory.Build.props" Condition="Exists('$(SolutionDir)Directory.Build.props')" />
+                </Project>
+                """;
+
+            await File.WriteAllTextAsync(Path.Combine(elsewhere, path2: "Directory.Build.props"), contents: "<Project />");
+            await File.WriteAllTextAsync(Path.Combine(elsewhere, path2: "Directory.Packages.props"), contents: "<Project />");
+            await File.WriteAllTextAsync(solutionOnlyProject, solutionOnlyContent);
 
             // A versioned reference that reached the project with central versions too would fail its restore with
             // NU1008, beside NU1504 for the duplicate.
@@ -273,6 +297,14 @@ public sealed class InstallReferenceTests
             Assert.Empty(Versions(isolatedItems, type: "PackageVersion"));
             Assert.Empty(Versions(optedOutItems, type: "PackageReference"));
             Assert.Equal(version, Assert.Single(Versions(optedOutItems, type: "PackageVersion")));
+
+            // Only the listing given the solution's folder, as a build of that solution sets it, shows the reference that
+            // build gives the project.
+            JsonElement aloneItems = await ListPackages(workspace.FullName, reach, solutionOnlyProject);
+            JsonElement solutionItems = await ListPackages(workspace.FullName, reach: [.. reach, folder], solutionOnlyProject);
+
+            Assert.Empty(Versions(aloneItems, type: "PackageReference"));
+            Assert.Equal(version, Assert.Single(Versions(solutionItems, type: "PackageReference")));
         }
         finally
         {
