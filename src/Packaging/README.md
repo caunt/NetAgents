@@ -4,7 +4,7 @@
 
 **Consistent C# standards, enforced on every build.**
 
-This is the README of the `NetAgents.Analyzers` package. NetAgents also has a rule pack that installs shared working and code review rules into repositories in any language: see <https://github.com/caunt/NetAgents>.
+This is the README of the `NetAgents.Analyzers` package. NetAgents also has a rule pack that installs shared code review rules into repositories in any language: see <https://github.com/caunt/NetAgents>.
 
 Keep formatting, naming, and code quality consistent across your .NET projects. NetAgents automatically formats your source files and applies available code fixes when you build.
 

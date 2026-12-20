@@ -10,9 +10,9 @@ namespace NetAgents.Analyzers.Tests.Packaging;
 public sealed class InstallReferenceTests
 {
     /// <summary>
-    /// Verifies that the <c>Directory.Build.props</c> step 12.4 creates in the top folder of a repository whose project
+    /// Verifies that the <c>Directory.Build.props</c> step 7.4 creates in the top folder of a repository whose project
     /// imported one from the folder above keeps that file's settings where it exists, and still restores and passes the
-    /// coverage check of step 12.5 where it doesn't, as in a clone elsewhere.
+    /// coverage check of step 7.5 where it doesn't, as in a clone elsewhere.
     /// </summary>
     [Fact]
     public async Task ImportsTheBuildPropertiesAboveOnlyWhereTheyExist()
@@ -33,9 +33,9 @@ public sealed class InstallReferenceTests
     }
 
     /// <summary>
-    /// Verifies that step 12.2's listing of a project's <c>Compile</c> items names one that a build target adds from
+    /// Verifies that step 7.2's listing of a project's <c>Compile</c> items names one that a build target adds from
     /// outside the project's folder, which evaluating the project alone doesn't show, run once for each framework as step
-    /// 12.5 runs its check, in a project that targets two and references a project that targets one of them; and that
+    /// 7.5 runs its check, in a project that targets two and references a project that targets one of them; and that
     /// only the listing given a solution's folder names one that a target adds only in a solution build.
     /// </summary>
     [Fact]
@@ -148,9 +148,9 @@ public sealed class InstallReferenceTests
 
     /// <summary>
     /// Verifies a C# project whose versions are managed centrally and one that opts out of them, both under one
-    /// <c>Directory.Build.props</c>, each restore the package once and pass the coverage check of step 12.5, run once for
+    /// <c>Directory.Build.props</c>, each restore the package once and pass the coverage check of step 7.5, run once for
     /// each framework where <c>TargetFrameworks</c> names a single one, while a Visual Basic project of either kind gets no
-    /// reference; and that step 12.2's package listing shows a reference to the package, with the version it takes, in
+    /// reference; and that step 7.2's package listing shows a reference to the package, with the version it takes, in
     /// both C# projects, none in one below props files of its own, as a submodule may have, and a version alone, with no
     /// reference, in one kept out of central versions below a file that holds only that version; and that only the listing
     /// given a solution's folder shows the reference a solution build gives a project that imports the shared file from it.
@@ -172,17 +172,17 @@ public sealed class InstallReferenceTests
             string[] spans = instructions.Split(separator: '`');
             string packages = Path.Combine(workspace.FullName, path2: "packages");
 
-            // Step 12.5's check, and the argument it adds once for each framework a TargetFrameworks list names.
+            // Step 7.5's check, and the argument it adds once for each framework a TargetFrameworks list names.
             string[] check = Span(spans, start: "dotnet msbuild <project> -t:").Split(separator: ' ')[1..];
 
             string framework = Span(spans, start: "-p:TargetFramework=").Replace(oldValue: "<framework>",
                 ConsumerBuild.Framework,
                 StringComparison.Ordinal);
 
-            // The command step 12.2 and step 12.4 run on a project to see whether the package reaches it.
+            // The command step 7.2 and step 7.4 run on a project to see whether the package reaches it.
             string[] reach = Span(spans, start: "dotnet msbuild <project> -getItem:PackageReference").Split(separator: ' ')[1..];
 
-            // The argument step 12.2 adds to a project's listings for each solution that builds it.
+            // The argument step 7.2 adds to a project's listings for each solution that builds it.
             string folder = Span(spans, start: "-p:SolutionDir=").Replace(oldValue: "<solution folder>",
                 workspace.FullName,
                 StringComparison.Ordinal);
@@ -286,7 +286,7 @@ public sealed class InstallReferenceTests
                 Check(reach, pinnedBasicProject),
                 forbiddenOutput: ["NetAgents.Analyzers"]);
 
-            // Step 12.2's package listing shows the reference the package reaches a project by, apart from a version alone.
+            // Step 7.2's package listing shows the reference the package reaches a project by, apart from a version alone.
             JsonElement centralItems = await ListPackages(workspace.FullName, reach, centralProject);
             JsonElement pinnedItems = await ListPackages(workspace.FullName, reach, pinnedProject);
             JsonElement isolatedItems = await ListPackages(workspace.FullName, reach, isolatedProject);
@@ -323,7 +323,7 @@ public sealed class InstallReferenceTests
         return Array.ConvertAll(check, argument => argument == "<project>" ? project : argument);
     }
 
-    // Step 12.2's package listing for one project, written to a file and read back: the items it lists.
+    // Step 7.2's package listing for one project, written to a file and read back: the items it lists.
     private static async Task<JsonElement> ListPackages(string workspacePath, string[] reach, string project)
     {
         string file = Path.Combine(workspacePath, Path.GetRandomFileName());
@@ -353,7 +353,7 @@ public sealed class InstallReferenceTests
         return Assert.Single(spans, candidate => candidate.StartsWith(start, StringComparison.Ordinal));
     }
 
-    // Step 12.4's file in the top folder of a repository whose project imported one of that name from the folder above,
+    // Step 7.4's file in the top folder of a repository whose project imported one of that name from the folder above,
     // restored, checked and evaluated first with that file and then, as in a clone elsewhere, without it.
     private static async Task VerifyImportAbove(string fileName, string element, string properties)
     {
@@ -379,7 +379,7 @@ public sealed class InstallReferenceTests
             string repository = Directory.CreateDirectory(Path.Combine(above, path2: "repository")).FullName;
             string sharedFile = Path.Combine(above, fileName);
 
-            // Step 12.4's file starts with the Import line, written for its own name in both places, then the reference.
+            // Step 7.4's file starts with the Import line, written for its own name in both places, then the reference.
             string importLine = Snippet(blocks, element: "<Import ", version).Replace(oldValue: "Directory.Build.props",
                 fileName,
                 StringComparison.Ordinal);
@@ -433,7 +433,7 @@ public sealed class InstallReferenceTests
         }
     }
 
-    // Restores the project, then runs step 12.5's check on it and reads its Company, both without the MSB4020 an import
+    // Restores the project, then runs step 7.5's check on it and reads its Company, both without the MSB4020 an import
     // of a missing file raises when the project is evaluated, which restore alone lets pass: the Company is the value of
     // the file above where one is given, and anything else where none is.
     private static async Task VerifyProject(string repository, string project, string packages, string[] check, string? company)
