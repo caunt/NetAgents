@@ -34,7 +34,8 @@ public sealed class InstallReferenceTests
     /// <summary>
     /// Verifies that step 12.2's listing of a project's <c>Compile</c> items names one that a build target adds from
     /// outside the project's folder, which evaluating the project alone doesn't show, run once for each framework as step
-    /// 12.5 runs its check, in a project that targets two and references a project that targets one of them.
+    /// 12.5 runs its check, in a project that targets two and references a project that targets one of them; and that
+    /// only the listing given a solution's folder names one that a target adds only in a solution build.
     /// </summary>
     [Fact]
     public async Task ListsCompileItemsTargetsAdd()
@@ -47,6 +48,7 @@ public sealed class InstallReferenceTests
 
             string[] spans = instructions.Split(separator: '`');
             string framework = Span(spans, start: "-p:TargetFramework=");
+            string solution = Span(spans, start: "-p:SolutionDir=");
             string windows = $"{ConsumerBuild.Framework}-windows";
 
             // Found by what it lists rather than by the tool it starts with, so that a listing run with another tool fails
@@ -76,6 +78,11 @@ public sealed class InstallReferenceTests
                       <Compile Include="../Outside.cs" />
                     </ItemGroup>
                   </Target>
+                  <Target Name="AddShared" BeforeTargets="CoreCompile" Condition="'$(SolutionDir)' != '*Undefined*'">
+                    <ItemGroup>
+                      <Compile Include="$(SolutionDir)Shared.cs" />
+                    </ItemGroup>
+                  </Target>
                 </Project>
                 """;
 
@@ -87,10 +94,19 @@ public sealed class InstallReferenceTests
                 }
                 """;
 
+            string shared = """
+                namespace Probe;
+
+                internal static class Shared
+                {
+                }
+                """;
+
             await File.WriteAllTextAsync(Path.Combine(workspace.FullName, path2: "NuGet.Config"),
                 contents: "<configuration><packageSources><clear /></packageSources></configuration>");
 
             await File.WriteAllTextAsync(Path.Combine(workspace.FullName, path2: "Outside.cs"), outside);
+            await File.WriteAllTextAsync(Path.Combine(workspace.FullName, path2: "Shared.cs"), shared);
             await File.WriteAllTextAsync(project, content);
 
             // Only a build runs the target, so only a listing that builds names the file. A restore given one framework
@@ -102,8 +118,21 @@ public sealed class InstallReferenceTests
             {
                 string[] arguments = [.. Check(listing, project), framework.Replace(oldValue: "<framework>", target, StringComparison.Ordinal)];
 
-                await ConsumerBuild.RunDevelopmentKit(workspace.FullName, arguments, expectedOutput: ["Outside.cs"]);
+                await ConsumerBuild.RunDevelopmentKit(workspace.FullName,
+                    arguments,
+                    expectedOutput: ["Outside.cs"],
+                    forbiddenOutput: ["Shared.cs"]);
             }
+
+            // A build of the project on its own leaves SolutionDir undefined, so only the listing given the folder of a
+            // solution, as a solution build gives it, names the file a target adds from there.
+            string single = framework.Replace(oldValue: "<framework>", ConsumerBuild.Framework, StringComparison.Ordinal);
+            string folder = solution.Replace(oldValue: "<folder>", workspace.FullName, StringComparison.Ordinal);
+            string[] solutionArguments = [.. Check(listing, project), single, folder];
+
+            await ConsumerBuild.RunDevelopmentKit(workspace.FullName,
+                solutionArguments,
+                expectedOutput: ["Outside.cs", "Shared.cs"]);
         }
         finally
         {
