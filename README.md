@@ -10,7 +10,7 @@ Tell your agent, in the repository you want the rules in:
 
 > Clone https://github.com/caunt/NetAgents into a temporary folder outside this repository, then read INSTALL.md from that clone and follow it.
 
-It adds [`REVIEW.md`](REVIEW.md), the rules an agent follows when you ask it to review a change. It works on a new branch, pushes nothing, and keeps any `REVIEW.md` you already have. In a repository with C# projects it also adds the package below.
+It adds [`REVIEW.md`](REVIEW.md), the rules an agent follows when you ask it to review a change. It commits on the branch you are on, pushes nothing, and keeps any `REVIEW.md` you already have. In a repository with C# projects it also adds the package below.
 
 ## 📦 C# package
 
