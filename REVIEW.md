@@ -1,7 +1,7 @@
 <!-- netagents-pack begin intro -->
 # Code review guidelines
 
-Each rule is adopted from a published source, except the requirements, R7.5 and S2, which are the pack's own.
+Each rule is adopted from a published source, except the requirements, R7.5, E7 and S2, which are the pack's own.
 
 In this file, the text from each line `<!-- netagents-pack begin NAME -->` to the line `<!-- netagents-pack end NAME -->` with the same NAME comes from the NetAgents rule pack (<https://github.com/caunt/NetAgents>), as do any other `netagents-pack` line and any line `## Earlier review guidance`. Don't edit any of it by hand: to change pack text, change the pack; to update it, follow the pack's `INSTALL.md` again, which replaces that text and nothing else. Everything else in this file is this repository's own, and it wins where it and the pack text disagree, as does the guidance in the repository's other instruction files.
 
@@ -78,6 +78,7 @@ Apply every rule to every change you review. The full text of each rule is under
 - E4† Say which areas you could not fully verify, and why.
 - E5 Never invent a finding; list every one the author would fix if they knew about it.
 - E6 List cleared risks separately; prove the key safety fact.
+- E7 End the review with a coverage section: for each of requirements 1-7, what you did and the evidence for it.
 
 ### Severity
 - S1 Rate each finding Critical, Important or Suggestion.
@@ -156,6 +157,7 @@ Apply every rule to every change you review. The full text of each rule is under
 - **E4†** When a step could not run in your environment, say which step and why, do it another way, and never report a result you did not observe. State limitations such as dependencies not analyzed or callers traced only one hop.
 - **E5** If you find nothing significant, say so: zero findings is a valid result. Never make up a caller or an interface.
 - **E6** Keep the risks you confirmed and list the ones you checked and cleared apart from them; a search that finds nothing is still an answer. Find the one or two facts the change's safety depends on and take each as far down this ladder as is cheap, saying where it stopped: asserted (worthless on its own); pointed at the line; shown that the failing case cannot happen; ran a script or test that calls the real code and fails loudly if wrong; reproduced in the running system. If you could not prove a fact, write "unproven".
+- **E7** This rule is the pack's own, not a source's. End every review with a coverage section that has one entry for each of requirements 1 to 7, in order. Each entry says what you did for that requirement and gives evidence a reader can check without trusting you: the files read in both versions (R1.2), the branches and boundaries walked (R2.3), the call sites counted and read (R3.2, R3.3), the consumers the change was judged for (R4.2), the history found for removed code and the tests found (R5.1, R5.3), the module boundaries and dependency directions checked (R6.2), the simpler design weighed (R7.1). Where a requirement turns up nothing, give the check that showed it, such as the search that found no other caller. A claim without evidence is not coverage.
 
 ### Severity
 
