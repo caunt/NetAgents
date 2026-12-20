@@ -1,4 +1,5 @@
 using System.Security;
+using System.Text.Json;
 
 namespace NetAgents.Analyzers.Tests.Packaging;
 
@@ -127,7 +128,7 @@ public sealed class InstallReferenceTests
             // A build of the project on its own leaves SolutionDir undefined, so only the listing given the folder of a
             // solution, as a solution build gives it, names the file a target adds from there.
             string single = framework.Replace(oldValue: "<framework>", ConsumerBuild.Framework, StringComparison.Ordinal);
-            string folder = solution.Replace(oldValue: "<folder>", workspace.FullName, StringComparison.Ordinal);
+            string folder = solution.Replace(oldValue: "<solution folder>", workspace.FullName, StringComparison.Ordinal);
             string[] solutionArguments = [.. Check(listing, project), single, folder];
 
             await ConsumerBuild.RunDevelopmentKit(workspace.FullName,
@@ -144,8 +145,9 @@ public sealed class InstallReferenceTests
     /// Verifies a C# project whose versions are managed centrally and one that opts out of them, both under one
     /// <c>Directory.Build.props</c>, each restore the package once and pass the coverage check of step 12.5, run once for
     /// each framework where <c>TargetFrameworks</c> names a single one, while a Visual Basic project of either kind gets no
-    /// reference; and that step 12.2's command finds the package and its version in both C# projects and not in one below
-    /// props files of its own, as a submodule may have.
+    /// reference; and that step 12.2's package listing shows a reference to the package, with the version it takes, in
+    /// both C# projects, none in one below props files of its own, as a submodule may have, and a version alone, with no
+    /// reference, in one kept out of central versions below a file that holds only that version.
     /// </summary>
     [Fact]
     public async Task ReachesCSharpProjectsWithAndWithoutCentralVersions()
@@ -218,6 +220,16 @@ public sealed class InstallReferenceTests
 
             string isolatedProject = await WriteProject(isolated, fileName: "Isolated.csproj", listed);
 
+            // A folder whose central file holds only a version of the package, for a project kept out of central versions,
+            // as a third-party submodule below a repository's central file may be.
+            string versionsOnly = Directory.CreateDirectory(Path.Combine(workspace.FullName, path2: "Vendor")).FullName;
+            string versionOnly = $"""<Project><ItemGroup><PackageVersion Include="NetAgents.Analyzers" Version="{version}" /></ItemGroup></Project>""";
+
+            await File.WriteAllTextAsync(Path.Combine(versionsOnly, path2: "Directory.Build.props"), contents: "<Project />");
+            await File.WriteAllTextAsync(Path.Combine(versionsOnly, path2: "Directory.Packages.props"), versionOnly);
+
+            string optedOutProject = await WriteProject(versionsOnly, fileName: "OptedOut.csproj", pinned);
+
             // A versioned reference that reached the project with central versions too would fail its restore with
             // NU1008, beside NU1504 for the duplicate.
             await ConsumerBuild.RunDevelopmentKit(workspace.FullName,
@@ -245,20 +257,22 @@ public sealed class InstallReferenceTests
                 Check(reach, pinnedBasicProject),
                 forbiddenOutput: ["NetAgents.Analyzers"]);
 
-            // Step 12.2's command finds the package and its version in both C# projects below the props files, and not in
-            // the one below props files of its own. Where versions are managed centrally, only a PackageVersion item
-            // carries the version.
-            await ConsumerBuild.RunDevelopmentKit(workspace.FullName,
-                Check(reach, centralProject),
-                expectedOutput: ["NetAgents.Analyzers", version]);
+            // Step 12.2's package listing shows the reference the package reaches a project by, apart from a version alone.
+            JsonElement centralItems = await ListPackages(workspace.FullName, reach, centralProject);
+            JsonElement pinnedItems = await ListPackages(workspace.FullName, reach, pinnedProject);
+            JsonElement isolatedItems = await ListPackages(workspace.FullName, reach, isolatedProject);
+            JsonElement optedOutItems = await ListPackages(workspace.FullName, reach, optedOutProject);
 
-            await ConsumerBuild.RunDevelopmentKit(workspace.FullName,
-                Check(reach, pinnedProject),
-                expectedOutput: ["NetAgents.Analyzers", version]);
+            // Where versions are managed centrally, the reference holds none, and a PackageVersion item carries it.
+            Assert.Equal(string.Empty, Assert.Single(Versions(centralItems, type: "PackageReference")));
+            Assert.Equal(version, Assert.Single(Versions(centralItems, type: "PackageVersion")));
+            Assert.Equal(version, Assert.Single(Versions(pinnedItems, type: "PackageReference")));
 
-            await ConsumerBuild.RunDevelopmentKit(workspace.FullName,
-                Check(reach, isolatedProject),
-                forbiddenOutput: ["NetAgents.Analyzers"]);
+            // Props files of a folder's own keep the package out, and a version alone is no reference.
+            Assert.Empty(Versions(isolatedItems, type: "PackageReference"));
+            Assert.Empty(Versions(isolatedItems, type: "PackageVersion"));
+            Assert.Empty(Versions(optedOutItems, type: "PackageReference"));
+            Assert.Equal(version, Assert.Single(Versions(optedOutItems, type: "PackageVersion")));
         }
         finally
         {
@@ -270,6 +284,21 @@ public sealed class InstallReferenceTests
     private static string[] Check(string[] check, string project)
     {
         return Array.ConvertAll(check, argument => argument == "<project>" ? project : argument);
+    }
+
+    // Step 12.2's package listing for one project, written to a file and read back: the items it lists.
+    private static async Task<JsonElement> ListPackages(string workspacePath, string[] reach, string project)
+    {
+        string file = Path.Combine(workspacePath, Path.GetRandomFileName());
+
+        await ConsumerBuild.RunDevelopmentKit(workspacePath, arguments: [.. Check(reach, project), $"-getResultOutputFile:{file}"])
+            .ConfigureAwait(continueOnCapturedContext: false);
+
+        string output = await File.ReadAllTextAsync(file).ConfigureAwait(continueOnCapturedContext: false);
+
+        using JsonDocument document = JsonDocument.Parse(output);
+
+        return document.RootElement.GetProperty(propertyName: "Items").Clone();
     }
 
     // The one XML block of INSTALL.md that holds the element, with the package version in place of VERSION.
@@ -384,6 +413,20 @@ public sealed class InstallReferenceTests
 
         await ConsumerBuild.RunDevelopmentKit(repository, arguments: ["msbuild", project, "-getProperty:Company"], expectedOutput: expected, forbiddenOutput: forbidden)
             .ConfigureAwait(continueOnCapturedContext: false);
+    }
+
+    // The version each item of the package of one type holds in a listing, empty where it holds none.
+    private static string[] Versions(JsonElement items, string type)
+    {
+        List<string> versions = [];
+
+        foreach (JsonElement item in items.GetProperty(type).EnumerateArray())
+        {
+            if (item.GetProperty(propertyName: "Identity").GetString() == "NetAgents.Analyzers")
+                versions.Add(item.TryGetProperty(propertyName: "Version", out JsonElement value) ? value.GetString() ?? string.Empty : string.Empty);
+        }
+
+        return [.. versions];
     }
 
     // A project in a folder of its own, named after it, with the properties given and nothing else.
