@@ -1,7 +1,7 @@
 <!-- netagents-pack begin intro -->
 # Code review guidelines
 
-Each rule is adopted from a published source, except the requirements and S2, which are the pack's own, and the repository rules. `AGENTS.md` says which text here is the pack's: update that text from the pack.
+Each rule is adopted from a published source, except the requirements, R7.5 and S2, which are the pack's own, and the repository rules. `AGENTS.md` says which text here is the pack's: update that text from the pack.
 
 ## Requirements
 
@@ -27,22 +27,6 @@ Apply every rule to every change you review. Full text and sources: `REVIEW.md`.
 
 These are this repository's own rules. They win where they and the rules below disagree.
 <!-- netagents-pack end head -->
-
-- N1 Search every change for changes to what package consumers depend on:
-  - the package ID `NetAgents.Analyzers`, its version scheme, its folders (`analyzers/dotnet/cs`, `buildTransitive`, `tools/tasks`) and the packed `README.md`
-  - diagnostic and suppressor IDs, their severity and their message text, and `src/AnalyzerReleases.Unshipped.md`, from which the shipped severities are generated
-  - what each rule reports and what each fix rewrites, thresholds included
-  - code fix titles
-  - the properties `NetAgents.Analyzers.props` sets, the `MSBuildProjectDirectory` it exposes to analyzers as `build_property.MSBuildProjectDirectory`, the targets `FormatNetAgentsConsumerSource` and `ValidateNetAgentsConsumerPolicy`, and the conditions that raise `NETAGENTS0014`
-  - the `FormatProject` task's parameters and the text encoding of its item lists
-  - `NetAgents.globalconfig`
-  - the formatting cache file, which later versions read
-  - build log text: rewritten file names, progress and error messages
-  - the minimum SDK, and the frameworks the analyzers and the task target
-  - what counts as generated code, and which Razor constructs are checked
-- N2 A strictness increase is intentional, not a compatibility defect, when it is recorded: the same change describes it in `docs/engineering-rules.md`, `README.md` or `src/Packaging/README.md`, and its commit or pull-request title is marked breaking with `!`. When a review runs before a commit exists, the file update alone decides. An unrecorded change to a listed surface is still a finding. Versions here are date stamps, so a breaking change recorded this way meets R4.1's versioning requirement. R4.1's migration-path check still applies.
-- N3 A simpler alternative must never weaken what the package enforces on consumers' code: it must not relax an engineering rule of `docs/engineering-rules.md`, downgrade an error, disable enforcement or add a bypass. "Rule" here means those engineering rules, not the review rules of this file.
-- N4 For R2.4, a changed function is high-risk when a listed surface depends on what it does.
 
 <!-- netagents-pack begin rules -->
 ### 1. Thorough analysis of every change
@@ -87,6 +71,7 @@ These are this repository's own rules. They win where they and the rules below d
 - R7.2 Question complexity and generality not needed now.
 - R7.3 Prefer what already exists to new code and new dependencies.
 - R7.4 Flag unrelated changes; refactoring plus new behavior is two changes, small cleanups aside.
+- R7.5 A simpler alternative must never weaken what the repository enforces: no relaxed rule, downgraded error, disabled enforcement or bypass.
 
 ### Evidence and honesty
 - E1† State which files you read in full and which you did not.
@@ -163,6 +148,7 @@ These are this repository's own rules. They win where they and the rules below d
 - **R7.2** Are abstractions earning their complexity? Do not generalize before the third use. Flag over-engineering: code more generic than it needs to be, or functionality the system does not need now. Examples: an interface with one implementor, an extension point with no consumer.
 - **R7.3** Does similar functionality already exist in the codebase, and if so, why is it not reused? Reuse the canonical helper instead of a near-duplicate. Before a dependency is added, ask whether the existing stack, the standard library or an existing helper already does the job: every dependency is a liability.
 - **R7.4** Do all the changes belong together? Small cleanups, such as a variable rename, can be included at the reviewer's discretion. A new conditional bolted onto an unrelated flow is a design smell. Flag unrequested surface (new public endpoints, flags, configuration keys, parameters or exports) that the stated intent rules out or that falls outside the narrower scope it clearly defines, and name what to remove; an intent that merely does not mention the surface is not evidence that it was unrequested.
+- **R7.5** This rule is the pack's own, not a source's. However much simpler, an alternative that relaxes a rule the repository enforces, on itself or on the code of those who use it, downgrades an error, disables enforcement or adds a bypass does not reach the same goal: flag it. Only the repository's person can change that policy.
 
 ### Evidence and honesty
 

@@ -10,7 +10,7 @@ NetAgents rule pack, Copyright (c) 2026 caunt. MIT licence; its text is under MI
 
 ## Sources
 
-Each source was read at the commit shown. Which rules each one contributed to, and what was left out, is listed in `docs/review/SOURCES.md` of the NetAgents repository.
+Each source was read at the commit shown.
 
 ### Addy Osmani, `code-review-and-quality`
 

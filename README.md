@@ -4,7 +4,7 @@
 
 **Shared rules for agent-powered repositories, in any language.**
 
-NetAgents is a rule pack your coding agent installs into a repository: rules for working (a review by a fresh agent before every push, and a commit format where the repository has none) and rules for reviewing code (`REVIEW.md`, with the repository's own rules on top). Where the repository has C# projects, it also adds the `NetAgents.Analyzers` package to every one of them, which formats the code and enforces its coding standards on every build.
+NetAgents is a rule pack your coding agent installs into a repository: rules for working (a review by a fresh agent before every push, no weakening of what the repository enforces unless you ask, and a commit format where the repository has none) and rules for reviewing code (`REVIEW.md`, with the repository's own rules on top). Where the repository has C# projects, it also adds the `NetAgents.Analyzers` package to every one of them, which formats the code and enforces its coding standards on every build.
 
 ## 🚀 Install the rule pack
 
@@ -22,7 +22,7 @@ What it installs:
 - `REVIEW-NOTICE.md`: the notices the rules' sources require. The rules marked † are licensed CC BY-SA 4.0;
 - for C#: a reference to `NetAgents.Analyzers` in `Directory.Build.props`, or in `Directory.Packages.props` where versions are managed centrally.
 
-The text the pack hands out lives in [`pack/`](pack). This repository uses exactly that text: its [`REVIEW.md`](REVIEW.md) and [`AGENTS.md`](AGENTS.md) are the pack plus its own repository rules, N1 to N4.
+This repository uses exactly the rules it installs: its own [`REVIEW.md`](REVIEW.md), [`AGENTS.md`](AGENTS.md), [`REVIEW-NOTICE.md`](REVIEW-NOTICE.md), [`CLAUDE.md`](CLAUDE.md) and [`GEMINI.md`](GEMINI.md) are the text the pack hands out.
 
 ## 📦 The C# package
 

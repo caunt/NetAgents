@@ -1,11 +1,9 @@
-# Purpose
-
-NetAgents is a rule pack for agent-powered repositories in any language, and an opinionated C#/.NET NuGet package. The rule pack installs shared working and code review rules: `INSTALL.md` tells an agent how, and `pack/` holds the one copy of the text it hands out. This repository uses exactly that text: `REVIEW.md` and `AGENTS.md` are the pack's text plus this repository's own rules, N1 to N4. Change the pack's text in `pack/`, copy it here with `sh docs/review/check-drift.sh --write`, and keep NetAgents specifics out of it. The package, `NetAgents.Analyzers`, makes shared coding standards mandatory for both human-written and agent-generated C#: it automatically formats sources and applies available code fixes during builds, then reports remaining violations as build errors. Strict rules, source changes during builds, and rejection of conflicting settings or suppression of protected diagnostics are intentional product behavior, not defects. Treat [the engineering rules](docs/engineering-rules.md) as the policy reference. Fix implementation bugs and false positives without weakening that policy; do not relax rules, downgrade errors, disable enforcement, or add bypasses unless the user explicitly requests a policy change.
-
 <!-- netagents-pack begin working -->
 # Working rules
 
 Before you push a change, have a fresh session or sub-agent that has not seen your work review it against `REVIEW.md`, free to build and run the tests, and fix what it finds. If you can't start one, say so.
+
+Fix bugs and false positives without weakening what this repository enforces, on itself or on the code of those who use it, such as lint, analyzer, type or test rules: don't relax a rule, downgrade an error, disable enforcement or add a bypass unless your person explicitly asks for a policy change.
 
 In this file and in `REVIEW.md`, the text from each line `<!-- netagents-pack begin NAME -->` to the line `<!-- netagents-pack end NAME -->` with the same NAME comes from the NetAgents rule pack (<https://github.com/caunt/NetAgents>), as do any `netagents-pack installed from` line just above this block and any line `## Earlier review guidance` in `REVIEW.md`. Don't edit any of it by hand: to change pack text, change the pack; to update it, follow the pack's `INSTALL.md` again, which replaces that text and nothing else. Everything else in these files, the repository rules included, is this repository's own, and it wins where it and the pack text disagree, as does the guidance in the repository's other instruction files.
 <!-- netagents-pack end working -->
@@ -33,22 +31,6 @@ Apply every rule to every change you review. Full text and sources: `REVIEW.md`.
 
 These are this repository's own rules. They win where they and the rules below disagree.
 <!-- netagents-pack end head -->
-
-- N1 Search every change for changes to what package consumers depend on:
-  - the package ID `NetAgents.Analyzers`, its version scheme, its folders (`analyzers/dotnet/cs`, `buildTransitive`, `tools/tasks`) and the packed `README.md`
-  - diagnostic and suppressor IDs, their severity and their message text, and `src/AnalyzerReleases.Unshipped.md`, from which the shipped severities are generated
-  - what each rule reports and what each fix rewrites, thresholds included
-  - code fix titles
-  - the properties `NetAgents.Analyzers.props` sets, the `MSBuildProjectDirectory` it exposes to analyzers as `build_property.MSBuildProjectDirectory`, the targets `FormatNetAgentsConsumerSource` and `ValidateNetAgentsConsumerPolicy`, and the conditions that raise `NETAGENTS0014`
-  - the `FormatProject` task's parameters and the text encoding of its item lists
-  - `NetAgents.globalconfig`
-  - the formatting cache file, which later versions read
-  - build log text: rewritten file names, progress and error messages
-  - the minimum SDK, and the frameworks the analyzers and the task target
-  - what counts as generated code, and which Razor constructs are checked
-- N2 A strictness increase is intentional, not a compatibility defect, when it is recorded: the same change describes it in `docs/engineering-rules.md`, `README.md` or `src/Packaging/README.md`, and its commit or pull-request title is marked breaking with `!`. When a review runs before a commit exists, the file update alone decides. An unrecorded change to a listed surface is still a finding. Versions here are date stamps, so a breaking change recorded this way meets R4.1's versioning requirement. R4.1's migration-path check still applies.
-- N3 A simpler alternative must never weaken what the package enforces on consumers' code: it must not relax an engineering rule of `docs/engineering-rules.md`, downgrade an error, disable enforcement or add a bypass. "Rule" here means those engineering rules, not the review rules of this file.
-- N4 For R2.4, a changed function is high-risk when a listed surface depends on what it does.
 
 <!-- netagents-pack begin rules -->
 ### 1. Thorough analysis of every change
@@ -93,6 +75,7 @@ These are this repository's own rules. They win where they and the rules below d
 - R7.2 Question complexity and generality not needed now.
 - R7.3 Prefer what already exists to new code and new dependencies.
 - R7.4 Flag unrelated changes; refactoring plus new behavior is two changes, small cleanups aside.
+- R7.5 A simpler alternative must never weaken what the repository enforces: no relaxed rule, downgraded error, disabled enforcement or bypass.
 
 ### Evidence and honesty
 - E1† State which files you read in full and which you did not.
