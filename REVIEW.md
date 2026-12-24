@@ -3,7 +3,7 @@
 
 Each rule is adopted from a published source, except the requirements, R7.5, E7 and S2, which are the pack's own.
 
-In this file, the text from each line `<!-- netagents-pack begin NAME -->` to the line `<!-- netagents-pack end NAME -->` with the same NAME comes from the NetAgents rule pack (<https://github.com/caunt/NetAgents>), as do any other `netagents-pack` line and any line `## Earlier review guidance`. Don't edit any of it by hand: to change pack text, change the pack; to update it, follow the pack's `INSTALL.md` again, which replaces that text and nothing else. Everything else in this file is this repository's own, and it wins where it and the pack text disagree, as does the guidance in the repository's other instruction files.
+In this file, the text from each line `<!-- netagents-pack begin NAME -->` to the line `<!-- netagents-pack end NAME -->` with the same NAME comes from the NetAgents rule pack (<https://github.com/caunt/NetAgents>), as do any other `netagents-pack` line and any line `## Earlier review guidance`. Don't edit any of it by hand: to change pack text, change the pack; to update it, follow the pack's `INSTALL.md` again, which replaces that text and nothing else in this file. Everything else in this file is this repository's own, and it wins where it and the pack text disagree, as does the guidance in the repository's other instruction files.
 
 ## Requirements
 
